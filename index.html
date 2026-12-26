@@ -265,6 +265,7 @@
       </button>
     </header>
 
+    <input type="file" id="backup-input" accept=".json,application/json" class="sr-only" onchange="importBackup(event)" />
     <input type="file" id="banner-photo-input" accept="image/*" class="sr-only" onchange="handleBannerPhotoChange(event)" />
 
     <div id="reminder-banner" class="hidden mx-5 mt-1 mb-2 bg-amber-50 border border-amber-200/90 rounded-2xl px-4 py-3 items-center justify-between gap-3">
@@ -922,8 +923,55 @@
               `).join('')}
             </div>
           </section>
+
+          <section class="bg-surface rounded-2xl p-4 shadow-card space-y-2.5">
+            <p class="text-xs font-bold text-ink">내 기록 백업</p>
+            <p class="text-[11px] text-muted">앱을 업데이트하기 전에 저장해 두면, 기록이 사라져도 되살릴 수 있어요.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="exportBackup()" class="bg-forest text-white text-xs font-bold py-3 rounded-2xl">백업 저장</button>
+              <label for="backup-input" class="bg-forestLight text-forest text-xs font-bold py-3 rounded-2xl text-center cursor-pointer">백업 불러오기</label>
+            </div>
+          </section>
         </div>
       `;
+    }
+
+    async function exportBackup() {
+      const name = `booklog-backup-${daysAgoISO(0).slice(0, 10)}.json`;
+      const file = new File([JSON.stringify(state)], name, { type: 'application/json' });
+      // 폰에서는 공유 창(파일에 저장, 카톡 보내기 등)을 사용
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; }
+        catch (err) { if (err.name === 'AbortError') return; }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+
+    async function importBackup(e) {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (!data || !Array.isArray(data.books) || !Array.isArray(data.notes)) throw new Error('형식 오류');
+        if (!confirm(`지금 기록을 백업(책 ${data.books.length}권)으로 바꿀까요?`)) return;
+        const previous = state;
+        state = { ...getDefaultState(), ...data };
+        if (!saveState()) { state = previous; showToast('저장 공간이 부족해요.'); return; }
+        currentQuote = null;
+        renderCurrentView();
+        showToast('백업을 불러왔어요.');
+      } catch (err) {
+        console.error(err);
+        showToast('북로그 백업 파일이 아니에요.');
+      } finally {
+        e.target.value = '';
+      }
     }
 
     function bindBannerInteractions() {
@@ -1590,7 +1638,7 @@
             <textarea id="review-comment-input" rows="4" placeholder="이 책을 읽고 느낀 점이나 오래 기억하고 싶은 생각을 적어주세요." class="w-full bg-bg rounded-2xl p-3.5 text-xs font-batang leading-relaxed resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(book.userReview || '')}</textarea>
           </div>
 
-          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">최종 독후감 저장</button>
+          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">초안 + 감상평 엮어서 최종 독후감 저장</button>
           <div id="final-review-box" class="bg-forestLight/55 border border-forest/20 rounded-2xl p-4 space-y-2 ${book.finalReview ? '' : 'hidden'}">
             <div class="flex items-center justify-between">
               <p class="text-[11px] font-bold text-forest">최종 독후감 (초안 + 감상평)</p>
