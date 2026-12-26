@@ -136,14 +136,17 @@
       box-shadow: 0 18px 28px rgba(0, 0, 0, 0.35);
     }
 
-    /* 원목 책장: 268px마다 선반 한 칸 */
+    /* 책상의 책이 팝업 위로 올라오지 않게 */
+    #desk-canvas { position: relative; z-index: 0; isolation: isolate; }
+
+    /* 원목 책장: 210px마다 선반 한 칸 */
     .bookshelf {
       display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end; column-gap: 2px;
-      padding: 0 12px; min-height: 542px; column-gap: 4px; border: 8px solid #6B4428; border-radius: 10px;
-      background: repeating-linear-gradient(180deg, #3B2617 0, #4A301D 248px, #B07F53 248px, #8A5C38 256px, #5E3B22 268px);
+      padding: 0 12px; min-height: 436px; column-gap: 4px; border: 8px solid #6B4428; border-radius: 10px;
+      background: repeating-linear-gradient(180deg, #3B2617 0, #4A301D 190px, #B07F53 190px, #8A5C38 198px, #5E3B22 210px);
       box-shadow: 0 14px 30px -10px rgba(36, 24, 14, 0.4);
     }
-    .spine-slot { height: 268px; padding: 0 0 20px; display: flex; align-items: flex-end; border: 0; background: none; }
+    .spine-slot { height: 210px; padding: 0 0 20px; display: flex; align-items: flex-end; border: 0; background: none; }
     .spine-slot:active { transform: translateY(-6px); }
     .spine-slot img { width: auto; max-width: 96px; object-fit: fill; box-shadow: 2px 0 5px rgba(0,0,0,0.45); }
     .spine-drawn {
@@ -152,6 +155,9 @@
       display: flex; align-items: center; justify-content: center;
       box-shadow: inset 3px 0 5px rgba(255,255,255,0.14), inset -4px 0 6px rgba(0,0,0,0.35), 2px 0 5px rgba(0,0,0,0.45);
     }
+
+    .spine-drawn.with-cover { background-size: cover !important; background-position: center !important; color: #fff !important; }
+    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 8px 4px; border-radius: 3px; max-height: 100%; overflow: hidden; }
 
     /* 커버 플로우 미리보기 */
     .bookshelf { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -257,13 +263,9 @@
           <p class="text-[11px] text-muted">나만의 독서 기록 공간</p>
         </div>
       </button>
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="openReminderModal()" class="text-[11px] font-semibold text-forest bg-forestLight px-3 py-1.5 rounded-full active:scale-95 transition">알림</button>
-        <button type="button" onclick="openManualAddBookModal()" class="w-9 h-9 rounded-full bg-forest text-white flex items-center justify-center shadow-card text-lg font-medium active:scale-95 transition" aria-label="새 책 추가">+</button>
-      </div>
     </header>
 
-    <input type="file" id="banner-photo-input" accept="image/*" class="hidden" onchange="handleBannerPhotoChange(event)" />
+    <input type="file" id="banner-photo-input" accept="image/*" class="sr-only" onchange="handleBannerPhotoChange(event)" />
 
     <div id="reminder-banner" class="hidden mx-5 mt-1 mb-2 bg-amber-50 border border-amber-200/90 rounded-2xl px-4 py-3 items-center justify-between gap-3">
       <div class="min-w-0">
@@ -929,12 +931,25 @@
       const fileInput = document.getElementById('banner-photo-input');
       if (!banner) return;
 
-      const openPicker = () => {
-        if (fileInput) {
-          fileInput.value = '';
-          fileInput.click();
-        }
+      // 폰은 코드로 사진첩을 여는 걸 막을 수 있어서, 꾹 누르면 버튼을 띄우고 그 버튼으로 열기
+      const showMenu = () => {
+        if (banner.querySelector('#banner-menu')) return;
+        const menu = document.createElement('div');
+        menu.id = 'banner-menu';
+        menu.className = 'absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/60';
+        menu.style.pointerEvents = 'none';
+        menu.innerHTML = `
+          <label for="banner-photo-input" class="bg-white text-ink text-sm font-bold px-6 py-3 rounded-full cursor-pointer">📷 사진첩에서 고르기</label>
+          <button type="button" class="text-white text-xs underline px-4 py-2">취소</button>`;
+        ['click', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach(type => menu.addEventListener(type, e => e.stopPropagation()));
+        menu.querySelector('button').addEventListener('click', () => { menu.remove(); bannerLongPressTriggered = false; });
+        banner.appendChild(menu);
       };
+      // 손을 뗀 뒤에 버튼을 눌릴 수 있게 함 (떼는 동작이 바로 눌리지 않도록)
+      const armMenu = () => setTimeout(() => {
+        const menu = banner.querySelector('#banner-menu');
+        if (menu) menu.style.pointerEvents = 'auto';
+      }, 300);
 
       const beginHold = (x, y) => {
         bannerStartX = x;
@@ -944,22 +959,20 @@
         bannerLongPressTimer = setTimeout(() => {
           bannerLongPressTriggered = true;
           if (navigator.vibrate) navigator.vibrate(30);
-          banner.style.opacity = '0.75';
-          showToast('손을 떼면 사진첩이 열려요.');
-        }, 550);
+          showMenu();
+        }, 500);
       };
 
       const checkMove = (x, y) => {
         if (Math.hypot(x - bannerStartX, y - bannerStartY) > 12) clearTimeout(bannerLongPressTimer);
       };
 
-      const cancelHold = () => { clearTimeout(bannerLongPressTimer); banner.style.opacity = ''; };
+      const cancelHold = () => clearTimeout(bannerLongPressTimer);
       const release = e => {
         cancelHold();
         if (!bannerLongPressTriggered) return;
         if (e.cancelable) e.preventDefault();
-        openPicker();
-        setTimeout(() => { bannerLongPressTriggered = false; }, 400);
+        armMenu();
       };
 
       banner.addEventListener('touchstart', e => {
@@ -971,14 +984,14 @@
         if (t) checkMove(t.clientX, t.clientY);
       }, { passive: true });
       banner.addEventListener('touchend', release);
-      banner.addEventListener('touchcancel', cancelHold);
+      banner.addEventListener('touchcancel', release);
       banner.addEventListener('mousedown', e => { if (e.button === 0) beginHold(e.clientX, e.clientY); });
       banner.addEventListener('mousemove', e => { if (e.buttons === 1) checkMove(e.clientX, e.clientY); });
       banner.addEventListener('mouseup', e => { if (e.button === 0) release(e); });
       banner.addEventListener('mouseleave', cancelHold);
       banner.addEventListener('contextmenu', e => {
         e.preventDefault();
-        if (e.button === 2 && !bannerLongPressTriggered) openPicker(); // PC 우클릭
+        if (e.button === 2) { cancelHold(); bannerLongPressTriggered = true; showMenu(); armMenu(); } // PC 우클릭
       });
       banner.addEventListener('click', () => {
         if (bannerLongPressTriggered) return;
@@ -1159,10 +1172,14 @@
     function renderSpine(book) {
       const palette = pickPaletteForTitle(book.title);
       const pages = Number(book.pages) || 300;
-      const height = 224 + (String(book.title).length * 7) % 21;
+      const height = 168 + (String(book.title).length * 7) % 17;
       const width = Math.round(Math.min(70, Math.max(44, pages / 9)));
       const id = book.itemId || ((book.coverUrl || '').match(/goods\/(\d+)/i) || [])[1];
-      const drawn = `<span class="spine-drawn" style="height:${height}px; width:${width}px; background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};">${escapeHtml(book.title)}</span>`;
+      const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
+      const bg = cover
+        ? `background-image:linear-gradient(90deg, rgba(0,0,0,0.3), rgba(255,255,255,0.12) 30%, rgba(0,0,0,0.3)), url('${escapeHtml(cover)}');`
+        : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
+      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
       return `
         <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
           ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
@@ -1204,6 +1221,7 @@
         </div>
         <p class="text-white font-serif font-bold text-base mt-6 px-8 text-center">${escapeHtml(books[i].title)}</p>
         <p class="text-white/70 text-xs mt-1">${escapeHtml(books[i].author)}</p>
+        <p class="text-white text-sm mt-2">${ratingHtml(books[i])}</p>
       `;
     }
 
@@ -1255,6 +1273,30 @@
       }, true);
     }
 
+    function ratingHtml(book) {
+      const r = Number(book.rating) || 0;
+      return r ? `<span class="text-amber-400">${'★'.repeat(r)}${'☆'.repeat(5 - r)}</span> ${r}점` : '아직 별점을 안 매겼어요';
+    }
+
+    function ratingPicker(book) {
+      const r = Number(book.rating) || 0;
+      return `<div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-ink">내 별점 ${r ? '' : '<span class="font-normal text-muted">(아직 안 매김)</span>'}</span>
+        <span>${[1, 2, 3, 4, 5].map(n => `<button type="button" onclick="setRating('${book.id}', ${n})" class="text-[28px] leading-none px-1 ${n <= r ? 'text-amber-400' : 'text-muted/40'}" aria-label="${n}점">★</button>`).join('')}</span>
+      </div>`;
+    }
+
+    // 같은 별을 다시 누르면 별점 지움
+    function setRating(bookId, n) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      book.rating = book.rating === n ? 0 : n;
+      saveState();
+      const box = document.getElementById('rating-picker');
+      if (box) box.innerHTML = ratingPicker(book);
+      renderCurrentView();
+    }
+
     function renderShelfView() {
       const doneBooks = state.books.filter(b => b.status === 'done');
       if (!shelfListMode) {
@@ -1262,7 +1304,7 @@
           <div class="space-y-3">
             <div class="flex items-end justify-between px-1">
               <div>
-                <h2 class="font-serif text-lg font-bold text-ink">완독 책장 · ${doneBooks.length}권</h2>
+                <h2 class="font-serif text-lg font-bold text-ink">내 책장 · ${doneBooks.length}권</h2>
                 <p class="text-[11px] text-muted">밀면 표지가 보이고, 톡 누르면 독후감이 열려요</p>
               </div>
               <button type="button" onclick="shelfListMode=true; renderCurrentView();" class="text-[11px] font-bold bg-surface text-muted px-3 py-1.5 rounded-full shadow-card">목록</button>
@@ -1275,7 +1317,7 @@
         <div class="space-y-3">
           <div class="flex items-end justify-between px-1">
             <div>
-              <h2 class="font-serif text-lg font-bold text-ink">완독 책장</h2>
+              <h2 class="font-serif text-lg font-bold text-ink">다 읽은 책 · 책장</h2>
               <p class="text-[11px] text-muted">카드를 눌러 전체 복기형 독후감과 감상평을 확인하세요</p>
             </div>
             <button type="button" onclick="shelfListMode=false; renderCurrentView();" class="text-xs font-bold text-forest bg-forestLight px-3 py-1.5 rounded-full shrink-0">책장 보기</button>
@@ -1294,6 +1336,7 @@
                       <span class="shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full ${hasReview ? 'bg-forestLight text-forest' : 'bg-amber-100 text-amber-900'}">${hasReview ? '감상평 완료' : '감상평 미완료'}</span>
                     </div>
                     <p class="text-xs text-muted font-medium">${escapeHtml(book.author)}</p>
+                    <p class="text-[11px] text-ink">${ratingHtml(book)}</p>
                     <p class="text-xs font-batang text-ink/80 leading-snug line-clamp-2 break-keep">${escapeHtml(book.summary || '한 줄 요약이 아직 없습니다.')}</p>
                   </div>
                 </button>
@@ -1540,6 +1583,8 @@
             <p id="review-draft-text" class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-[1.82] break-keep">${escapeHtml(draft || '아직 작성된 독후감이 없어요. 위의 AI 초안 생성을 눌러주세요.')}</p>
           </div>
 
+          <div id="rating-picker">${ratingPicker(book)}</div>
+
           <div class="space-y-1.5">
             <label class="block text-xs font-bold text-ink">나의 소감 / 감상평</label>
             <textarea id="review-comment-input" rows="4" placeholder="이 책을 읽고 느낀 점이나 오래 기억하고 싶은 생각을 적어주세요." class="w-full bg-bg rounded-2xl p-3.5 text-xs font-batang leading-relaxed resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(book.userReview || '')}</textarea>
@@ -1765,7 +1810,7 @@
       const inp = document.getElementById('catalog-search-input');
       if (inp) inp.value = '';
       latestRemoteResults = [];
-      catalogSearchState = { status: 'idle', message: '추천 도서 목록입니다. 검색어를 입력하면 예스24 결과를 불러옵니다.' };
+      catalogSearchState = { status: 'idle', message: '최근 검색한 순서예요. 누르면 다시 검색해요.' };
       setAddDestination(librarySubTab === 'shelf' ? 'done' : (librarySubTab === 'store' ? 'want' : 'reading'));
       renderCatalogSearchResults();
       openModal('add-modal');
@@ -1789,7 +1834,7 @@
       const query = (document.getElementById('catalog-search-input')?.value || '').trim();
       if (!query) {
         latestRemoteResults = [];
-        catalogSearchState = { status: 'idle', message: '추천 도서 목록입니다. 검색어를 입력하면 예스24 결과를 불러옵니다.' };
+        catalogSearchState = { status: 'idle', message: '최근 검색한 순서예요. 누르면 다시 검색해요.' };
         renderCatalogSearchResults();
         return;
       }
@@ -1830,6 +1875,7 @@
             itemId: b.itemId || ''
           };
         });
+        if (isImmediate && latestRemoteResults.length) rememberSearch(query);
         catalogSearchState = {
           status: 'done',
           message: latestRemoteResults.length ? `예스24 검색 결과 ${latestRemoteResults.length}건` : '예스24 검색 결과가 없습니다.'
@@ -1842,6 +1888,38 @@
           message: isImmediate ? '예스24 연결 실패 — 내장 카탈로그로 표시합니다.' : '오프라인/제한 상태 — 내장 카탈로그로 표시합니다.'
         };
       }
+      renderCatalogSearchResults();
+    }
+
+    function rememberSearch(value) {
+      const term = String(value || '').trim();
+      if (!term) return;
+      state.recentSearches = [term, ...(state.recentSearches || []).filter(t => t !== term)].slice(0, 15);
+      saveState();
+    }
+
+    function renderRecentSearches(container) {
+      const terms = state.recentSearches || [];
+      container.innerHTML = terms.length
+        ? terms.map((t, i) => `
+          <div class="flex items-center bg-bg/80 rounded-2xl">
+            <button type="button" onclick="searchRecent(${i})" class="flex-1 min-w-0 truncate text-left px-4 py-3 text-sm text-ink">🕘 ${escapeHtml(t)}</button>
+            <button type="button" onclick="removeRecent(${i})" class="px-4 py-3 text-muted" aria-label="지우기">✕</button>
+          </div>`).join('')
+        : '<p class="text-center py-8 text-xs text-muted">최근 검색한 내용이 없어요.</p>';
+    }
+
+    function searchRecent(i) {
+      const input = document.getElementById('catalog-search-input');
+      const term = (state.recentSearches || [])[i];
+      if (!input || !term) return;
+      input.value = term;
+      runCatalogSearch(true);
+    }
+
+    function removeRecent(i) {
+      (state.recentSearches || []).splice(i, 1);
+      saveState();
       renderCatalogSearchResults();
     }
 
@@ -1860,11 +1938,11 @@
         return;
       }
 
-      const list = query
-        ? (latestRemoteResults.length
-            ? latestRemoteResults
-            : BOOK_CATALOG.filter(b => b.title.toLowerCase().includes(query) || b.author.toLowerCase().includes(query)))
-        : BOOK_CATALOG;
+      if (!query) { renderRecentSearches(container); return; }
+
+      const list = latestRemoteResults.length
+        ? latestRemoteResults
+        : BOOK_CATALOG.filter(b => b.title.toLowerCase().includes(query) || b.author.toLowerCase().includes(query));
 
       if (list.length === 0) {
         container.innerHTML = `
@@ -1913,6 +1991,7 @@
     function addBookFromSearchList(idx) {
       const item = window.__currentSearchList[idx];
       if (!item) return;
+      rememberSearch(document.getElementById('catalog-search-input')?.value);
       topZIndex += 1;
       const status = addDestination;
       const pages = Number(item.pages) || 300;
