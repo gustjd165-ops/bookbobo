@@ -1352,7 +1352,7 @@
           <div class="space-y-3">
             <div class="flex items-end justify-between px-1">
               <div>
-                <h2 class="font-serif text-lg font-bold text-ink">내 책장 · ${doneBooks.length}권</h2>
+                <h2 class="font-serif text-lg font-bold text-ink">완독 책장 · ${doneBooks.length}권</h2>
                 <p class="text-[11px] text-muted">밀면 표지가 보이고, 톡 누르면 독후감이 열려요</p>
               </div>
               <button type="button" onclick="shelfListMode=true; renderCurrentView();" class="text-[11px] font-bold bg-surface text-muted px-3 py-1.5 rounded-full shadow-card">목록</button>
@@ -1365,7 +1365,7 @@
         <div class="space-y-3">
           <div class="flex items-end justify-between px-1">
             <div>
-              <h2 class="font-serif text-lg font-bold text-ink">다 읽은 책 · 책장</h2>
+              <h2 class="font-serif text-lg font-bold text-ink">완독 책장</h2>
               <p class="text-[11px] text-muted">카드를 눌러 전체 복기형 독후감과 감상평을 확인하세요</p>
             </div>
             <button type="button" onclick="shelfListMode=false; renderCurrentView();" class="text-xs font-bold text-forest bg-forestLight px-3 py-1.5 rounded-full shrink-0">책장 보기</button>
@@ -1638,7 +1638,7 @@
             <textarea id="review-comment-input" rows="4" placeholder="이 책을 읽고 느낀 점이나 오래 기억하고 싶은 생각을 적어주세요." class="w-full bg-bg rounded-2xl p-3.5 text-xs font-batang leading-relaxed resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(book.userReview || '')}</textarea>
           </div>
 
-          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">초안 + 감상평 엮어서 최종 독후감 저장</button>
+          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">최종 독후감 저장</button>
           <div id="final-review-box" class="bg-forestLight/55 border border-forest/20 rounded-2xl p-4 space-y-2 ${book.finalReview ? '' : 'hidden'}">
             <div class="flex items-center justify-between">
               <p class="text-[11px] font-bold text-forest">최종 독후감 (초안 + 감상평)</p>
