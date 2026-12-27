@@ -366,6 +366,10 @@
       return raw || '';
     }
 
+    function titleHtml(title) {
+      return escapeHtml(title).replace(/(\S)\s*(\([^()]*\))\s*$/, '$1<br><span class="text-[0.82em]">$2</span>');
+    }
+
     function escapeHtml(str) {
       return String(str || '')
         .replace(/&/g, '&amp;')
@@ -962,7 +966,8 @@
       } else if (activeTab === 'library') {
         main.innerHTML = renderLibraryView();
         if (librarySubTab === 'desk' && !deskListMode) initDeskDrag();
-        if (librarySubTab === 'shelf') { initShelfPreview(); fillBookSizes(); }
+        if (librarySubTab === 'shelf') initShelfPreview();
+        fillBookSizes();
       } else {
         main.innerHTML = renderStatsView();
         fillBookSizes();
@@ -1214,7 +1219,7 @@
                 <div class="shadow-card rounded-md overflow-hidden shrink-0">${renderCoverCard(b, 'w-14')}</div>
                 <div class="min-w-0 flex-1 space-y-1">
                   <p class="font-serif font-bold text-sm text-ink truncate">${escapeHtml(b.title)}</p>
-                  <p class="text-xs text-muted">${escapeHtml(b.author)} · ${getProgress(b)}%</p>
+                  <p class="text-xs text-muted">${escapeHtml(b.author)} · ${getProgress(b)}%${knownPages(b) ? ` · ${b.pages}쪽` : ''}</p>
                   <p class="text-[11px] text-ink/75 line-clamp-1">${escapeHtml(b.summary || '')}</p>
                 </div>
               </button>
@@ -1339,7 +1344,7 @@
       if (sizeBusy) return;
       sizeBusy = true;
       let found = false, book;
-      while ((book = state.books.find(b => b.status !== 'want' && (!b.size || !b.genre || !b.spineIds) && !sizeTried.has(b.id)))) {
+      while ((book = state.books.find(b => (b.infoV !== 2 || !b.genre) && !sizeTried.has(b.id)))) {
         sizeTried.add(book.id);
         try {
           const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(baseTitle(book.title))}&pageSize=40&v=5`);
@@ -1349,17 +1354,28 @@
           const item = (data.books || []).find(b => book.itemId ? String(b.itemId) === String(book.itemId)
             : squash(b.title) === squash(book.title) && squash(b.author) === squash(book.author));
           const target = state.books.find(b => b.id === book.id);
-          if (target && item && item.size && item.size.length >= 2 && !target.size) { target.size = item.size; found = true; }
-          if (target && item && item.genre && !target.genre) { target.genre = item.genre; found = true; }
-          // 옆면 사진 후보: 전자책 번호에는 옆면이 없어서, 같은 책의 종이책 번호도 함께 시도
-          if (target && !target.spineIds) {
+          if (target) {
             const writer = s => String(s || '').split(/ 저| 글|\/|,/)[0].replace(/\s+/g, '').toLowerCase();
             const key = s => baseTitle(s).replace(/\s+/g, '').toLowerCase();
             const main = s => key(String(s || '').split(/:| - /)[0]);
-            const same = (data.books || []).filter(b => (key(b.title) === key(book.title) || main(b.title) === key(book.title) || key(b.title) === main(book.title))
+            const same = (data.books || []).filter(b => b !== item && (key(b.title) === key(book.title) || main(b.title) === key(book.title) || key(b.title) === main(book.title))
               && writer(b.author) === writer(book.author));
-            target.spineIds = same.map(b => String(b.itemId)).filter(n => /^\d+$/.test(n)).slice(0, 8);
-            delete target.sides;
+            const editions = [item, ...same].filter(Boolean); // 내 판본 먼저
+            if (editions.length) {
+              const size = editions.find(b => b.size && b.size.length >= 2);
+              if (size && !target.size) target.size = size.size;
+              const genre = editions.find(b => b.genre);
+              if (genre && !target.genre) target.genre = genre.genre;
+              const paged = editions.find(b => Number(b.pages) > 0);
+              if (!target.pagesManual) {
+                if (paged) setPages(target, Number(paged.pages));
+                else if (Number(target.pages) === 300) target.pagesUnknown = true;
+              }
+              // 옆면 사진 후보: 전자책 번호에는 옆면이 없어서 종이책 번호도 함께 시도
+              target.spineIds = editions.map(b => String(b.itemId)).filter(n => /^\d+$/.test(n)).slice(0, 8);
+              delete target.sides;
+            }
+            target.infoV = 2;
             found = true;
           }
         } catch (err) {
@@ -1370,7 +1386,7 @@
       sizeBusy = false;
       if (found) {
         saveState();
-        if ((activeTab === 'library' && librarySubTab === 'shelf') || activeTab === 'stats') renderCurrentView();
+        if ((activeTab === 'library' && librarySubTab !== 'desk') || activeTab === 'stats') renderCurrentView();
       }
     }
 
@@ -1432,7 +1448,7 @@
           <div class="flow-main">${renderCoverCard(books[i], 'w-[190px]')}</div>
           ${side(books[i + 1], 'next')}
         </div>
-        <p class="text-white font-serif font-bold text-base mt-6 px-8 text-center">${escapeHtml(books[i].title)}</p>
+        <p class="text-white font-serif font-bold text-base mt-6 px-8 text-center break-keep leading-snug" style="text-wrap:balance">${titleHtml(books[i].title)}</p>
         <p class="text-white/70 text-xs mt-1">${escapeHtml(books[i].author)}</p>
         ${books[i].oneLine ? `<p class="text-white font-batang text-[13px] leading-relaxed mt-3 px-10 text-center line-clamp-3">“${escapeHtml(books[i].oneLine)}”</p>` : ''}
         <p class="text-white text-sm mt-2">${ratingHtml(books[i])}</p>
@@ -1567,7 +1583,7 @@
                       <h3 class="font-serif font-bold text-[15px] text-ink truncate">${escapeHtml(book.title)}</h3>
                       <span class="shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full ${hasReview ? 'bg-forestLight text-forest' : 'bg-amber-100 text-amber-900'}">${hasReview ? '감상평 완료' : '감상평 미완료'}</span>
                     </div>
-                    <p class="text-xs text-muted font-medium">${escapeHtml(book.author)}</p>
+                    <p class="text-xs text-muted font-medium">${escapeHtml(book.author)}${knownPages(book) ? ` · ${book.pages}쪽` : ''}</p>
                     <p class="text-[11px] text-ink">${ratingHtml(book)}</p>
                     <p class="text-xs font-batang text-ink/80 leading-snug line-clamp-2 break-keep">${escapeHtml(book.oneLine || book.summary || '한줄평이 아직 없습니다.')}</p>
                   </div>
@@ -1612,6 +1628,41 @@
       `;
     }
 
+    // 예스24에 쪽수가 없으면 300쪽으로 임시 저장해 두므로, 그때는 숫자를 보여주지 않음
+    function knownPages(book) {
+      return Number(book.pages) > 0 && !book.pagesUnknown;
+    }
+
+    function pageLine(book) {
+      const text = !knownPages(book) ? '쪽수 정보 없음'
+        : (book.status === 'reading' ? `${Number(book.currentPage) || 0} / ${book.pages}쪽` : `총 ${book.pages}쪽`);
+      return `<p class="text-[11px] text-muted">📄 ${text} <button type="button" onclick="editPages('${book.id}')" class="underline text-[10px] ml-1">수정</button></p>`;
+    }
+
+    // 쪽수가 바뀌어도 읽은 비율은 그대로
+    function setPages(book, pages) {
+      const ratio = (Number(book.currentPage) || 0) / Math.max(1, Number(book.pages) || 1);
+      if (book.status === 'done') book.currentPage = pages;
+      else if (book.progressUnit === 'page') book.currentPage = Math.min(pages, Number(book.currentPage) || 0);
+      else book.currentPage = Math.round(Math.min(1, ratio) * pages);
+      book.pages = pages;
+      book.pagesUnknown = false;
+    }
+
+    function editPages(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      const value = prompt('전체 쪽수를 입력해주세요.', knownPages(book) ? book.pages : '');
+      if (value === null) return;
+      const pages = Math.round(Number(value));
+      if (!(pages > 0 && pages < 10000)) { showToast('쪽수를 숫자로 입력해주세요.'); return; }
+      setPages(book, pages);
+      book.pagesManual = true;
+      saveState();
+      renderCurrentView();
+      ({ done: openShelfBookModal, reading: openDeskBookModal, want: openStoreBookModal })[book.status](bookId);
+    }
+
     function openStoreBookModal(bookId) {
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
@@ -1626,8 +1677,9 @@
             <div class="shadow-book rounded-md overflow-hidden shrink-0">${renderCoverCard(book, 'w-20')}</div>
             <div class="min-w-0 flex-1 space-y-1">
               <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-bg text-muted">서점</span>
-              <h3 class="font-serif font-bold text-base text-ink">${escapeHtml(book.title)}</h3>
-              <p class="text-xs text-muted">${escapeHtml(book.author)}${book.pages ? ` · ${book.pages}p` : ''}</p>
+              <h3 class="font-serif font-bold text-base text-ink break-keep leading-snug" style="text-wrap:balance">${titleHtml(book.title)}</h3>
+              <p class="text-xs text-muted">${escapeHtml(book.author)}</p>
+              ${pageLine(book)}
             </div>
           </div>
           <p class="text-xs font-batang text-ink/80 bg-bg rounded-2xl p-4 leading-relaxed">${escapeHtml(book.summary || '아직 읽기 전인 책입니다.')}</p>
@@ -1666,8 +1718,9 @@
           <div class="flex gap-3.5 items-center">
             <div class="shadow-book rounded-md overflow-hidden shrink-0">${renderCoverCard(book, 'w-[60px]')}</div>
             <div class="flex-1 min-w-0 space-y-1.5">
-              <p class="font-serif font-bold text-sm text-ink truncate">${escapeHtml(book.title)}</p>
+              <p class="font-serif font-bold text-sm text-ink break-keep leading-snug" style="text-wrap:balance">${titleHtml(book.title)}</p>
               <p class="text-xs text-muted">${escapeHtml(book.author)} · ${getProgress(book)}%</p>
+              ${pageLine(book)}
               <div class="w-full h-2 bg-bg rounded-full overflow-hidden">
                 <div class="h-full bg-forest rounded-full" style="width:${getProgress(book)}%"></div>
               </div>
@@ -1824,8 +1877,9 @@
             <div class="shadow-book rounded-md overflow-hidden shrink-0">${renderCoverCard(book, 'w-20')}</div>
             <div class="min-w-0 flex-1 space-y-1">
               <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${hasReview ? 'bg-forestLight text-forest' : 'bg-amber-100 text-amber-900'}">${hasReview ? '감상평 완료' : '감상평 미완료'}</span>
-              <h3 class="font-serif font-bold text-base text-ink">${escapeHtml(book.title)}</h3>
+              <h3 class="font-serif font-bold text-base text-ink break-keep leading-snug" style="text-wrap:balance">${titleHtml(book.title)}</h3>
               <p class="text-xs text-muted">${escapeHtml(book.author)}</p>
+              ${pageLine(book)}
               <input id="one-line-input" type="text" maxlength="60" value="${escapeHtml(book.oneLine || '')}" placeholder="한줄평을 적어주세요" onchange="setOneLine('${book.id}', this.value)" class="w-full bg-bg rounded-xl px-3 py-2 text-[12px] font-batang text-ink outline-none focus:ring-2 focus:ring-forest/30" />
               ${readTime ? `<p class="text-[10.5px] text-oak font-semibold">${readTime}</p>` : ''}
             </div>
@@ -2367,6 +2421,7 @@
         currentChapter: 1,
         chapters: [],
         itemId: item.itemId || '',
+        pagesUnknown: !Number(item.pages),
         size: item.size || null,
         genre: item.genre || '',
         coverUrl: item.coverUrl || '',
