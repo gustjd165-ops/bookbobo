@@ -1322,10 +1322,10 @@
       if (sizeBusy) return;
       sizeBusy = true;
       let found = false, book;
-      while ((book = state.books.find(b => b.status !== 'want' && (!b.size || !b.genre) && !sizeTried.has(b.id)))) {
+      while ((book = state.books.find(b => b.status !== 'want' && (!b.size || !b.genre || !b.sides) && !sizeTried.has(b.id)))) {
         sizeTried.add(book.id);
         try {
-          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(book.title)}&pageSize=20&v=3`);
+          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(book.title)}&pageSize=20&v=4`);
           if (!res.ok) break;
           const data = await res.json();
           const squash = s => String(s || '').replace(/\s+/g, '');
@@ -1334,6 +1334,17 @@
           const target = state.books.find(b => b.id === book.id);
           if (target && item && item.size && item.size.length >= 2 && !target.size) { target.size = item.size; found = true; }
           if (target && item && item.genre && !target.genre) { target.genre = item.genre; found = true; }
+          // 옆면 사진 후보: 내 판본 먼저, 그다음 제목·저자가 같은 다른 판본
+          if (target && !target.sides && (data.books || []).some(b => 'side' in b)) {
+            const plain = s => String(s || '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\s+/g, '').toLowerCase();
+            const writer = s => plain(String(s || '').split(/ 저| 글|\/|,/)[0]);
+            const same = (data.books || []).filter(b => b !== item && plain(b.title) === plain(book.title) && writer(b.author) === writer(book.author));
+            target.sides = [item, ...same].filter(Boolean)
+              .map(b => String(b.side || ''))
+              .filter(u => /^https:\/\/image\.yes24\.com\/[\w\/.-]+$/i.test(u))
+              .slice(0, 5);
+            found = true;
+          }
         } catch (err) {
           console.error(err);
           break;
@@ -1358,10 +1369,14 @@
       const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
       const bg = cover ? '' : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
       const tint = cover ? `<i style="background-image:url('${escapeHtml(cover)}')"></i>` : '';
-      const drawn = `<span class="spine-drawn ${cover ? 'tinted' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(14, Math.round(width * 0.6))}px; ${bg}">${tint}<b>${escapeHtml(book.title)}</b></span>`;
+      const own = id ? `https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L` : '';
+      const sides = [...new Set([own, ...(book.sides || [])].filter(Boolean))];
+      // 긴 제목도 잘리지 않게 글자 크기를 줄임
+      const fontSize = Math.max(8, Math.min(14, Math.round(width * 0.6), Math.floor((height - 22) / Math.max(1, book.title.length) * 10) / 10));
+      const drawn = `<span class="spine-drawn ${cover ? 'tinted' : ''}" style="height:${height}px; width:${width}px; font-size:${fontSize}px; ${bg}">${tint}<b>${escapeHtml(book.title)}</b></span>`;
       return `
         <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
-          ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
+          ${sides.length ? `<img src="${escapeHtml(sides[0])}" data-next="${escapeHtml(sides.slice(1).join(' '))}" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
             <span hidden>${drawn}</span>` : drawn}
         </button>`;
     }
@@ -1369,6 +1384,8 @@
     // 책등 이미지가 없거나 대체 이미지(폭이 넓음)면 직접 그린 책등으로 교체
     function checkSpine(img) {
       if (img.naturalWidth > 4 && img.naturalWidth / img.naturalHeight < 0.45) return;
+      const [next, ...rest] = (img.dataset.next || '').split(' ').filter(Boolean);
+      if (next) { img.dataset.next = rest.join(' '); img.src = next; return; }
       const spare = img.nextElementSibling;
       if (spare) spare.hidden = false;
       img.remove();
