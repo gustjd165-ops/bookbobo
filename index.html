@@ -156,8 +156,9 @@
       box-shadow: inset 3px 0 5px rgba(255,255,255,0.14), inset -4px 0 6px rgba(0,0,0,0.35), 2px 0 5px rgba(0,0,0,0.45);
     }
 
-    .spine-drawn.with-cover { background-size: cover !important; background-position: center !important; color: #fff !important; }
-    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 6px 1px; border-radius: 3px; max-height: 100%; overflow: hidden; }
+    .spine-drawn.tinted { position: relative; overflow: hidden; color: #fff !important; }
+    .spine-drawn.tinted i { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(16px) saturate(1.4) brightness(.72); }
+    .spine-drawn.tinted b { position: relative; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 
     /* 커버 플로우 미리보기 */
     .bookshelf { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -203,39 +204,27 @@
       pointer-events: none;
     }
 
-    .shrink-wrap {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      pointer-events: none;
-      border-radius: inherit;
-    }
-    .shrink-wrap::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      border: 1.5px solid rgba(255, 255, 255, 0.72);
-      box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.42), inset -6px -6px 14px rgba(255, 255, 255, 0.18);
-      z-index: 10;
-    }
-    .shrink-wrap::after {
-      content: '';
-      position: absolute;
-      top: -35%;
-      left: -45%;
-      width: 72%;
-      height: 175%;
-      background: linear-gradient(
-        112deg,
-        rgba(255, 255, 255, 0) 18%,
-        rgba(255, 255, 255, 0.42) 45%,
-        rgba(255, 255, 255, 0.10) 58%,
-        rgba(255, 255, 255, 0) 78%
-      );
-      transform: rotate(-8deg);
-      z-index: 11;
-    }
+    /* 서점 베스트셀러 진열대 */
+    .rack { display: grid; grid-template-columns: 1fr 1fr; row-gap: 14px; background: linear-gradient(#2E2925, #221E1B); border: 8px solid #3A332E; border-radius: 16px; padding-top: 6px; overflow: hidden; box-shadow: 0 10px 24px rgba(0,0,0,.25); }
+    .rack-cell { display: flex; flex-direction: column; min-width: 0; cursor: pointer; padding-bottom: 6px; }
+    .rack-stand { display: flex; justify-content: center; align-items: flex-end; padding-top: 22px; }
+    .rack-stack { position: relative; }
+    .rack-copy { position: absolute; inset: 0; border-radius: 3px 8px 8px 3px; background-size: cover; background-position: center; box-shadow: 0 0 0 1px rgba(255,255,255,.35), 2px 0 6px rgba(0,0,0,.35); }
+    .rack-copy.c1 { transform: translate(5px, -7px); filter: brightness(.82); }
+    .rack-copy.c2 { transform: translate(10px, -14px); filter: brightness(.62); }
+    .rack-ledge { height: 30px; margin-top: -2px; position: relative; z-index: 13; display: flex; align-items: center; justify-content: center; background: linear-gradient(#9A6A43 0, #7A4F31 6px, #54331F 100%); box-shadow: 0 6px 10px rgba(0,0,0,.4); color: #F1E6D8; font-size: 14px; font-weight: 700; }
+    /* 새 책 비닐 랩 */
+    .film { position: absolute; inset: -4px -3px; z-index: 12; pointer-events: none; border-radius: 3px; border: 1px solid rgba(255,255,255,.6);
+      background: linear-gradient(115deg, transparent 20%, rgba(255,255,255,.42) 28%, rgba(255,255,255,.06) 34%, transparent 42%, transparent 60%, rgba(255,255,255,.24) 65%, transparent 71%),
+        linear-gradient(90deg, rgba(255,255,255,.38), transparent 7%, transparent 92%, rgba(255,255,255,.3));
+      box-shadow: inset 0 0 10px rgba(255,255,255,.38), inset 0 0 2px rgba(255,255,255,.8); }
+    .film::before, .film::after { content: ''; position: absolute; left: 0; right: 0; height: 8px; background: repeating-linear-gradient(103deg, rgba(255,255,255,.55) 0 1px, transparent 1px 4px, rgba(255,255,255,.2) 4px 5px, transparent 5px 11px); }
+    .film::before { top: 0; }
+    .film::after { bottom: 0; }
+
+    /* 0.1 단위 별점 */
+    .stars { position: relative; display: inline-block; white-space: nowrap; line-height: 1; color: rgba(150,140,128,.4); }
+    .stars > i { position: absolute; left: 0; top: 0; overflow: hidden; font-style: normal; color: #FBBF24; }
 
     .glass-nav {
       background: rgba(255, 255, 255, 0.94);
@@ -270,14 +259,14 @@
     <div id="reminder-banner" class="hidden mx-5 mt-1 mb-2 bg-amber-50 border border-amber-200/90 rounded-2xl px-4 py-3 items-center justify-between gap-3">
       <div class="min-w-0">
         <p id="reminder-banner-text" class="text-xs font-bold text-amber-950 truncate">감상평 미완료 도서가 있습니다.</p>
-        <p class="text-[10px] text-amber-800/80 mt-0.5">전체 복기형 독후감 초안이 준비되어 있어요.</p>
+        <p class="text-[10px] text-amber-800/80 mt-0.5">감상평을 남겨 완독을 마무리해 보세요.</p>
       </div>
       <button type="button" onclick="openNextPendingReview()" class="shrink-0 bg-amber-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition">작성</button>
     </div>
 
     <main id="main-view" class="px-5 pt-2 fade-up"></main>
 
-    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-nav rounded-[28px] shadow-nav px-2 py-1.5 grid grid-cols-4 gap-1 border border-black/5">
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-nav rounded-[28px] shadow-nav px-2 py-1.5 grid grid-cols-3 gap-1 border border-black/5">
       <button type="button" data-tab="home" onclick="switchTab('home')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-forest bg-forestLight/80 transition">
         <span class="text-sm leading-none">🏠</span>
         <span class="text-[11px] font-bold mt-1">홈</span>
@@ -285,10 +274,6 @@
       <button type="button" data-tab="library" onclick="switchTab('library')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
         <span class="text-sm leading-none">📚</span>
         <span class="text-[11px] font-semibold mt-1">내 서재</span>
-      </button>
-      <button type="button" data-tab="notes" onclick="switchTab('notes')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
-        <span class="text-sm leading-none">✍️</span>
-        <span class="text-[11px] font-semibold mt-1">퀵노트</span>
       </button>
       <button type="button" data-tab="stats" onclick="switchTab('stats')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
         <span class="text-sm leading-none">📊</span>
@@ -372,7 +357,7 @@
     function daysAgoISO(days) {
       const d = new Date();
       d.setDate(d.getDate() - days);
-      return d.toISOString().slice(0, 10);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
 
     function formatPublishDate(raw) {
@@ -513,7 +498,7 @@
     let activeTab = 'home';
     let librarySubTab = 'desk';
     let deskListMode = false;
-    let statsPeriod = 'month';
+    let statsPeriod = 'all';
     let currentQuote = null;
     let addDestination = 'reading';
     let manualDestination = 'reading';
@@ -840,13 +825,19 @@
     // 이미 등록한 책 찾기: 예스24 번호가 같거나, 제목(띄어쓰기·[리커버] 표시 무시)과 저자가 같으면 같은 책
     function findSameBook(item) {
       const clean = s => String(s || '').replace(/^\s*\[[^\]]*\]/, '').replace(/\s+/g, '').toLowerCase();
-      return state.books.find(b => (item.itemId && String(b.itemId) === String(item.itemId))
+      const matches = state.books.filter(b => (item.itemId && String(b.itemId) === String(item.itemId))
         || (clean(b.title) === clean(item.title) && clean(b.author) === clean(item.author)));
+      // 여러 곳에 있으면 책장 > 책상 > 서점 순으로 알려줌
+      const order = ['done', 'reading', 'want'];
+      return matches.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0];
     }
 
     function warnSameBook(book) {
-      const place = book.status === 'done' ? '책장' : (book.status === 'want' ? '서점' : '읽는 중');
-      showToast(`이미 '${place}'에 있는 책이에요.`);
+      showToast({
+        done: '이미 다 읽고 책장에 꽂아둔 책이에요 📚',
+        reading: '지금 책상에서 읽고 있는 책이에요 📖',
+        want: '이미 서점에 담아둔 책이에요. 서점에서 책상으로 옮겨보세요 🛍️'
+      }[book.status] || '이미 등록한 책이에요.');
     }
 
     function saveManualBook() {
@@ -956,8 +947,6 @@
         main.innerHTML = renderLibraryView();
         if (librarySubTab === 'desk' && !deskListMode) initDeskDrag();
         if (librarySubTab === 'shelf') { initShelfPreview(); fillBookSizes(); }
-      } else if (activeTab === 'notes') {
-        main.innerHTML = renderNotesView();
       } else {
         main.innerHTML = renderStatsView();
       }
@@ -1028,7 +1017,6 @@
           <section id="home-quote-banner" class="cover-banner p-6 text-white flex flex-col justify-end">
             ${hasCustomBg ? `<div class="cover-photo" style="background-image:url('${escapeHtml(state.coverCustomUrl)}');"></div>` : ''}
             <div class="cover-scrim"></div>
-            <label for="banner-photo-input" onclick="event.stopPropagation()" ontouchstart="event.stopPropagation()" onmousedown="event.stopPropagation()" class="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/35 flex items-center justify-center text-base cursor-pointer" aria-label="배경 사진 바꾸기">📷</label>
             <div class="relative z-10 py-2">
               <p class="font-batang text-[17.5px] leading-[1.7] text-white break-keep drop-shadow-sm">“${escapeHtml(q.text)}”</p>
               <p class="text-[12px] text-white/85 mt-3 font-medium">— ${escapeHtml(q.by)}</p>
@@ -1349,10 +1337,9 @@
       const width = Math.round(Math.min(34, Math.max(15, thick)));
       const id = book.itemId || ((book.coverUrl || '').match(/goods\/(\d+)/i) || [])[1];
       const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
-      const bg = cover
-        ? `background-image:linear-gradient(90deg, rgba(0,0,0,0.3), rgba(255,255,255,0.12) 30%, rgba(0,0,0,0.3)), url('${escapeHtml(cover)}');`
-        : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
-      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(14, Math.round(width * 0.6))}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
+      const bg = cover ? '' : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
+      const tint = cover ? `<i style="background-image:url('${escapeHtml(cover)}')"></i>` : '';
+      const drawn = `<span class="spine-drawn ${cover ? 'tinted' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(14, Math.round(width * 0.6))}px; ${bg}">${tint}<b>${escapeHtml(book.title)}</b></span>`;
       return `
         <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
           ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
@@ -1370,7 +1357,7 @@
 
     // 책등에 손을 올리거나 밀면 표지를 중앙에 표시
     function showCoverFlow(slot) {
-      const books = state.books.filter(b => b.status === 'done');
+      const books = shelfBooks();
       const i = books.findIndex(b => b.id === slot.dataset.id);
       if (i < 0) return;
       let box = document.getElementById('cover-flow');
@@ -1446,39 +1433,57 @@
       }, true);
     }
 
+    function starsHtml(r) {
+      return `<span class="stars">★★★★★<i style="width:${r * 20}%">★★★★★</i></span>`;
+    }
+
     function ratingHtml(book) {
       const r = Number(book.rating) || 0;
-      return r ? `<span class="text-amber-400">${'★'.repeat(r)}${'☆'.repeat(5 - r)}</span> ${r}점` : '아직 별점을 안 매겼어요';
+      return r ? `${starsHtml(r)} ${r.toFixed(1)}점` : '아직 별점을 안 매겼어요';
     }
 
     function ratingPicker(book) {
       const r = Number(book.rating) || 0;
-      return `<div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-ink">내 별점 ${r ? '' : '<span class="font-normal text-muted">(아직 안 매김)</span>'}</span>
-        <span>${[1, 2, 3, 4, 5].map(n => `<button type="button" onclick="setRating('${book.id}', ${n})" class="text-[28px] leading-none px-1 ${n <= r ? 'text-amber-400' : 'text-muted/40'}" aria-label="${n}점">★</button>`).join('')}</span>
+      return `<div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-ink">내 별점</span>
+          <span id="rating-value" class="text-xs font-bold text-ink">${r ? r.toFixed(1) + '점' : '아직 안 매김'}</span>
+        </div>
+        <div id="rating-stars" class="text-center text-[34px]">${starsHtml(r)}</div>
+        <input type="range" min="0" max="5" step="0.1" value="${r}" class="w-full accent-amber-400" aria-label="별점" oninput="previewRating(this.value)" onchange="setRating('${book.id}', this.value)" />
       </div>`;
     }
 
-    // 같은 별을 다시 누르면 별점 지움
-    function setRating(bookId, n) {
+    function previewRating(value) {
+      const r = Number(value);
+      document.getElementById('rating-stars').innerHTML = starsHtml(r);
+      document.getElementById('rating-value').textContent = r ? r.toFixed(1) + '점' : '아직 안 매김';
+    }
+
+    function setRating(bookId, value) {
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
-      book.rating = book.rating === n ? 0 : n;
+      book.rating = Math.round(Math.max(0, Math.min(5, Number(value))) * 10) / 10;
       saveState();
       const box = document.getElementById('rating-picker');
       if (box) box.innerHTML = ratingPicker(book);
       renderCurrentView();
     }
 
+    // 별점 높은 책이 위(앞)에 오게. 별점 없는 책은 뒤
+    function shelfBooks() {
+      return state.books.filter(b => b.status === 'done').sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
+    }
+
     function renderShelfView() {
-      const doneBooks = state.books.filter(b => b.status === 'done');
+      const doneBooks = shelfBooks();
       if (!shelfListMode) {
         return `
           <div class="space-y-3">
             <div class="flex items-end justify-between px-1">
               <div>
                 <h2 class="font-serif text-lg font-bold text-ink">내 책장 · ${doneBooks.length}권</h2>
-                <p class="text-[11px] text-muted">밀면 표지가 보이고, 톡 누르면 독후감이 열려요</p>
+                <p class="text-[11px] text-muted">별점 높은 순 · 밀면 표지, 톡 누르면 독후감</p>
               </div>
               <button type="button" onclick="shelfListMode=true; renderCurrentView();" class="text-[11px] font-bold bg-surface text-muted px-3 py-1.5 rounded-full shadow-card">목록</button>
             </div>
@@ -1522,28 +1527,33 @@
 
     function renderStoreView() {
       const wantBooks = state.books.filter(b => b.status === 'want');
+      const cells = wantBooks.map((book, i) => {
+        const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
+        const bg = cover ? `background-image:url('${escapeHtml(cover)}')` : `background:${book.coverBg || pickPaletteForTitle(book.title).coverBg}`;
+        return `
+          <article class="rack-cell active:scale-[0.97] transition" onclick="openStoreBookModal('${book.id}')">
+            <div class="rack-stand">
+              <div class="rack-stack">
+                <span class="rack-copy c2" style="${bg}"></span><span class="rack-copy c1" style="${bg}"></span>
+                <div class="relative"><div class="shadow-book rounded-r-lg overflow-hidden">${renderCoverCard(book, 'w-[112px]')}</div><span class="film"></span></div>
+              </div>
+            </div>
+            <div class="rack-ledge">${i + 1}</div>
+            <h3 class="font-serif text-xs font-bold text-white text-center truncate px-2 mt-2">${escapeHtml(book.title)}</h3>
+            <p class="text-[10.5px] text-white/60 text-center truncate px-2">${escapeHtml(book.author)}</p>
+          </article>`;
+      });
+      if (cells.length % 2) cells.push('<div class="rack-cell"><div class="flex-1"></div><div class="rack-ledge"></div><div class="h-[36px]"></div></div>');
       return `
         <div class="space-y-3">
           <div class="flex items-end justify-between px-1">
             <div>
-              <h2 class="font-serif text-lg font-bold text-ink">읽고 싶은 책 · 서점</h2>
-              <p class="text-[11px] text-muted">새 책 비닐 포장 상태 · 탭하면 책상 이동 또는 삭제</p>
+              <h2 class="font-serif text-lg font-bold text-ink">서점</h2>
+              <p class="text-[11px] text-muted">탭하면 책상으로 옮기거나 삭제할 수 있어요</p>
             </div>
             <span class="text-xs font-bold text-ink bg-surface px-3 py-1 rounded-full shadow-card shrink-0">${wantBooks.length}권</span>
           </div>
-          <div class="bg-surface rounded-[26px] p-5 shadow-soft grid grid-cols-2 gap-4">
-            ${wantBooks.map(book => `
-              <article onclick="openStoreBookModal('${book.id}')" class="flex flex-col items-center cursor-pointer active:scale-[0.97] transition">
-                <div class="relative mb-2.5 rounded-r-lg shadow-book overflow-hidden">
-                  ${renderCoverCard(book, 'w-[120px]')}
-                  <div class="shrink-wrap"></div>
-                  <span class="pointer-events-none absolute top-2 right-2 z-20 bg-white/95 text-ink text-[8px] font-bold px-1.5 py-0.5 rounded-full shadow-sm">NEW · 비닐포장</span>
-                </div>
-                <h3 class="font-serif text-xs font-bold text-ink text-center line-clamp-1">${escapeHtml(book.title)}</h3>
-                <p class="text-[11px] text-muted text-center truncate mt-0.5">${escapeHtml(book.author)}</p>
-              </article>
-            `).join('')}
-          </div>
+          ${wantBooks.length ? `<div class="rack">${cells.join('')}</div>` : '<div class="bg-surface rounded-2xl p-8 text-center shadow-card"><p class="text-sm text-muted">진열된 책이 없어요.</p></div>'}
         </div>
       `;
     }
@@ -1561,7 +1571,7 @@
           <div class="flex gap-4 items-center">
             <div class="shadow-book rounded-r-lg overflow-hidden shrink-0">${renderCoverCard(book, 'w-20')}</div>
             <div class="min-w-0 flex-1 space-y-1">
-              <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-bg text-muted">읽고 싶은 책 · 서점</span>
+              <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-bg text-muted">서점</span>
               <h3 class="font-serif font-bold text-base text-ink">${escapeHtml(book.title)}</h3>
               <p class="text-xs text-muted">${escapeHtml(book.author)}${book.pages ? ` · ${book.pages}p` : ''}</p>
             </div>
@@ -1609,7 +1619,7 @@
               <div class="flex items-center gap-2 pt-1">
                 <select id="modal-unit" onchange="changeProgressUnit('${book.id}', this.value)" class="bg-bg rounded-lg px-1 py-1 text-[11px] text-muted outline-none">
                   <option value="page" ${book.progressUnit === 'page' ? 'selected' : ''}>쪽수</option>
-                  <option value="percent" ${book.progressUnit !== 'page' ? 'selected' : ''}>% (전자책)</option>
+                  <option value="percent" ${book.progressUnit !== 'page' ? 'selected' : ''}>%</option>
                 </select>
                 <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit !== 'page' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit !== 'page' ? 100 : (book.pages || 2000)}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
                 <span id="modal-unit-total" class="text-[10px] text-muted">${book.progressUnit !== 'page' ? '%' : '/ ' + book.pages + 'p'}</span>
@@ -1617,6 +1627,13 @@
             </div>
           </div>
           <button type="button" onclick="saveProgress('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-xl text-xs">진도 저장</button>
+          <div id="recap-box" data-id="${book.id}">${recapHtml(book)}</div>
+          <button type="button" onclick="toggleNoteForm()" class="w-full bg-oakLight text-oak font-bold py-3 rounded-xl text-xs">✍️ 퀵노트</button>
+          <div id="note-form" class="hidden space-y-2">
+            <textarea id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30"></textarea>
+            <button type="button" onclick="addQuickNote('${book.id}')" class="w-full bg-forest text-white font-bold py-2.5 rounded-xl text-xs">메모 저장하기</button>
+          </div>
+          <div id="book-notes">${notesHtml(book.id)}</div>
           <button type="button" onclick="completeBookWithDraft('${book.id}')" class="w-full bg-forestLight text-forest font-bold py-3 rounded-xl text-xs active:scale-[0.98] transition">🎉 완독했어요! 책장에 꽂기</button>
           <button type="button" onclick="deleteBookById('${book.id}')" class="w-full bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-xl text-xs active:scale-[0.98] transition">책 삭제</button>
         </div>
@@ -1646,9 +1663,72 @@
         // 값을 안 바꿨으면 그대로 두고, 바꿨으면 종이책 쪽수로 환산
         page = entered === getProgress(book) ? (Number(book.currentPage) || 0) : Math.round(total * Math.min(100, entered) / 100);
       }
+      const delta = page - (Number(book.currentPage) || 0);
       book.currentPage = page; book.lastReadDate = daysAgoISO(0);
+      logReading(book.id, delta);
       saveState(); closeModal('detail-modal'); renderCurrentView();
       showToast('진도를 저장했습니다.');
+      if (delta !== 0 && page > 0) makeRecap(book.id);
+    }
+
+    function logReading(bookId, pages) {
+      if (pages) state.readLog = [...(state.readLog || []), { date: daysAgoISO(0), bookId, pages }];
+    }
+
+    // ── 읽던 책의 이전 내용 요약 (가벼운 모델만 사용) ──
+    const recapBusy = new Set();
+    function recapHtml(book) {
+      const busy = recapBusy.has(book.id);
+      const r = book.recap;
+      if (!(Number(book.currentPage) > 0)) return '';
+      return `<div class="bg-bg rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-bold text-forest">지난 이야기${r ? ` · ${r.percent}%까지` : ''}</p>
+          <button type="button" onclick="makeRecap('${book.id}')" class="text-[10px] font-semibold text-forest underline">${r ? '다시 만들기' : '요약 만들기'}</button>
+        </div>
+        ${busy ? '<p class="text-xs text-muted">요약하는 중입니다...</p>' : ''}
+        ${r ? `<p class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-relaxed">${escapeHtml(r.text)}</p>
+        <p class="text-[10px] text-muted">AI가 책 소개·목차·내 메모로 추정한 내용이라 실제와 다를 수 있어요.</p>` : ''}
+      </div>`;
+    }
+
+    function refreshRecapBox(book) {
+      const box = document.getElementById('recap-box');
+      if (box && box.dataset.id === book.id) box.innerHTML = recapHtml(book);
+    }
+
+    async function makeRecap(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book || recapBusy.has(bookId)) return;
+      const percent = getProgress(book);
+      recapBusy.add(bookId);
+      refreshRecapBox(book);
+      let failed = '';
+      try {
+        const res = await fetch(`${WORKER_URL}/progress-recap`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            book: { title: book.title, author: book.author, itemId: book.itemId || '' },
+            percent,
+            memos: state.notes.filter(n => n.bookId === bookId).map(n => n.text)
+          })
+        });
+        const data = await res.json();
+        if (res.status === 429) failed = '제미나이 무료 사용 한도를 다 썼어요.';
+        else if (!res.ok || !data.recap) failed = '요약을 만들지 못했어요.';
+        else {
+          const target = state.books.find(b => b.id === bookId);
+          if (target) { target.recap = { text: data.recap.trim(), percent }; saveState(); }
+        }
+      } catch (err) {
+        console.error(err);
+        failed = '요약을 만들지 못했어요.';
+      }
+      recapBusy.delete(bookId);
+      if (failed) showToast(failed);
+      const latest = state.books.find(b => b.id === bookId);
+      if (latest) refreshRecapBox(latest);
     }
 
 
@@ -1674,6 +1754,8 @@
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
       book.status = 'done';
+      logReading(book.id, (Number(book.pages) || 0) - (Number(book.currentPage) || 0));
+      book.completedInApp = true;
       book.currentPage = book.pages;
       book.finishedDate = daysAgoISO(0);
       book.lastReadDate = daysAgoISO(0);
@@ -1718,6 +1800,8 @@
           </div>
 
           <div id="rating-picker">${ratingPicker(book)}</div>
+
+          <div id="book-notes">${notesHtml(book.id)}</div>
 
           <div class="space-y-1.5">
             <label class="block text-xs font-bold text-ink">나의 소감 / 감상평</label>
@@ -1794,121 +1878,188 @@
       }
     }
 
-    function renderNotesView() {
-      return `
-        <div class="space-y-4 fade-up">
-          <div class="bg-surface rounded-[24px] p-5 shadow-soft space-y-3">
-            <div>
-              <h2 class="font-serif text-base font-bold text-ink">퀵노트 기록</h2>
-              <p class="text-[11px] text-muted mt-0.5">저장한 문장과 메모는 홈 화면 배너에 우선 노출됩니다</p>
+    function notesHtml(bookId) {
+      const notes = state.notes.filter(n => n.bookId === bookId);
+      if (!notes.length) return '';
+      return `<div class="space-y-2">
+        <p class="text-xs font-bold text-ink">내 퀵노트 ${notes.length}개</p>
+        ${notes.map(n => `
+          <div class="bg-bg rounded-2xl p-3.5 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-muted">${escapeHtml(n.date || '')}</span>
+              <button type="button" onclick="deleteNote('${n.id}', '${bookId}')" class="text-[11px] text-muted px-1" aria-label="메모 삭제">✕</button>
             </div>
-            <select id="note-book-select" class="w-full bg-bg rounded-xl px-3 py-2.5 text-xs outline-none">
-              ${state.books.map(b => `<option value="${b.id}">${escapeHtml(b.title)} · ${escapeHtml(b.author)}</option>`).join('')}
-            </select>
-            <textarea id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30"></textarea>
-            <button type="button" onclick="addQuickNote()" class="w-full bg-forest text-white font-bold py-3 rounded-xl text-xs active:scale-[0.98] transition">메모 저장하기</button>
-          </div>
-          <div class="space-y-2.5">
-            ${state.notes.map(n => {
-              const b = state.books.find(x => x.id === n.bookId);
-              return `
-                <div class="bg-surface rounded-2xl p-4 shadow-card space-y-1.5">
-                  <div class="flex items-center justify-between">
-                    <p class="text-[11px] font-bold text-forest">${b ? `《${escapeHtml(b.title)}》` : '기록'}</p>
-                    <span class="text-[10px] text-muted">${escapeHtml(n.date || '')}</span>
-                  </div>
-                  <p class="font-batang text-xs text-ink leading-relaxed">${escapeHtml(n.text)}</p>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
+            <p class="font-batang text-xs text-ink leading-relaxed whitespace-pre-line">${escapeHtml(n.text)}</p>
+          </div>`).join('')}
+      </div>`;
     }
 
-    function addQuickNote() {
-      const bookId = document.getElementById('note-book-select')?.value;
-      const text = (document.getElementById('note-raw-input')?.value || '').trim();
+    function toggleNoteForm() {
+      const form = document.getElementById('note-form');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) document.getElementById('note-raw-input').focus();
+    }
+
+    function addQuickNote(bookId) {
+      const input = document.getElementById('note-raw-input');
+      const text = (input?.value || '').trim();
       if (!text) { showToast('내용을 입력해주세요.'); return; }
       state.notes.unshift({ id: 'n' + Date.now(), bookId, text, date: daysAgoISO(0) });
-      saveState(); renderCurrentView();
+      saveState();
+      input.value = '';
+      document.getElementById('note-form').classList.add('hidden');
+      document.getElementById('book-notes').innerHTML = notesHtml(bookId);
       showToast('메모를 저장했습니다.');
     }
 
-    function getStatsDataset(period) {
+    function deleteNote(noteId, bookId) {
+      if (!confirm('이 메모를 지울까요?')) return;
+      state.notes = state.notes.filter(n => n.id !== noteId);
+      saveState();
+      document.getElementById('book-notes').innerHTML = notesHtml(bookId);
+    }
+
+    // ── 통계: 앱에 저장된 기록만 사용 ──
+    const TIERS = [[0, '아이언', '🥚'], [3, '브론즈', '🥉'], [8, '실버', '🥈'], [15, '골드', '🥇'], [25, '플래티넘', '💠'], [40, '다이아', '💎'], [70, '마스터', '🔮'], [100, '챌린저', '👑']];
+
+    function getReadingStats(period) {
+      const today = daysAgoISO(0);
+      const prefix = period === 'month' ? today.slice(0, 7) : (period === 'year' ? today.slice(0, 4) : '');
       const done = state.books.filter(b => b.status === 'done');
-      const reviewed = done.filter(b => b.userReview && b.userReview.trim()).length;
-      const totalPagesAll = state.books.reduce((acc, b) => acc + (Number(b.currentPage) || 0), 0);
-      const avgDays = done.length ? Math.round(done.reduce((acc, b) => acc + diffDays(b.registeredDate, b.finishedDate), 0) / done.length) : 0;
-      const reviewRate = done.length ? Math.round((reviewed / done.length) * 100) : 0;
-      if (period === 'week') {
-        return { title: '요일별 읽은 페이지', kpis: { done: done.length, rate: reviewRate, pages: 342, avgDays }, bars: [
-          { label: '월', value: 42 }, { label: '화', value: 28 }, { label: '수', value: 65 }, { label: '목', value: 50 }, { label: '금', value: 38 }, { label: '토', value: 74 }, { label: '일', value: 45 }
-        ]};
-      }
-      if (period === 'year') {
-        return { title: '월별 읽은 페이지', kpis: { done: done.length, rate: reviewRate, pages: totalPagesAll, avgDays }, bars: [
-          { label: '1월', value: 180 }, { label: '2월', value: 140 }, { label: '3월', value: 260 }, { label: '4월', value: 210 }, { label: '5월', value: 195 }, { label: '6월', value: 310 },
-          { label: '7월', value: 120 }, { label: '8월', value: 280 }, { label: '9월', value: 240 }, { label: '10월', value: 330 }, { label: '11월', value: 290 }, { label: '12월', value: 420 }
-        ]};
-      }
-      return { title: '주차별 읽은 페이지', kpis: { done: done.length, rate: reviewRate, pages: totalPagesAll, avgDays }, bars: [
-        { label: '1주차', value: 410 }, { label: '2주차', value: 560 }, { label: '3주차', value: 485 }, { label: '4주차', value: 633 }
-      ]};
+      // 예전에 읽고 바로 책장에 넣은 책은 '전체'에만 포함
+      const inPeriod = period === 'all' ? done : done.filter(b => (b.completedInApp || b.registeredDate !== b.finishedDate) && String(b.finishedDate || '').startsWith(prefix));
+      const ids = new Set(state.books.map(b => b.id));
+      const log = (state.readLog || []).filter(l => ids.has(l.bookId));
+      const periodLog = log.filter(l => l.date.startsWith(prefix));
+      const logged = Math.max(0, periodLog.reduce((s, l) => s + l.pages, 0));
+      const pages = period === 'all'
+        ? state.books.filter(b => b.status !== 'want').reduce((s, b) => s + (Number(b.currentPage) || 0), 0)
+        : logged;
+      const thickness = b => {
+        const d = (b.size || []).slice().sort((a, c) => a - c);
+        return d.length === 3 && d[0] < 80 ? d[0] : (Number(b.pages) || 0) * 0.055;
+      };
+      const rated = inPeriod.filter(b => Number(b.rating) > 0);
+      const authors = {};
+      inPeriod.forEach(b => {
+        const name = String(b.author || '').split(/ 저| 글|\/|,/)[0].trim();
+        if (name && name !== '저자 미상') authors[name] = (authors[name] || 0) + 1;
+      });
+      const days = new Set([...log.map(l => l.date), ...state.notes.map(n => n.date)].map(d => String(d || '').slice(0, 10)));
+      let streak = 0;
+      for (let i = days.has(today) ? 0 : 1; days.has(daysAgoISO(i)); i++) streak++;
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const key = `${today.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`;
+        return Math.max(0, log.filter(l => l.date.startsWith(key)).reduce((s, l) => s + l.pages, 0));
+      });
+      return {
+        done, inPeriod, pages, streak, months,
+        stackCm: inPeriod.reduce((s, b) => s + thickness(b), 0) / 10,
+        hours: Math.round(pages * 1.5 / 60),
+        avgRating: rated.length ? rated.reduce((s, b) => s + Number(b.rating), 0) / rated.length : 0,
+        best: rated.slice().sort((a, b) => b.rating - a.rating)[0],
+        thickest: inPeriod.slice().sort((a, b) => (Number(b.pages) || 0) - (Number(a.pages) || 0))[0],
+        author: Object.entries(authors).sort((a, b) => b[1] - a[1])[0],
+        reading: state.books.filter(b => b.status === 'reading').length,
+        want: state.books.filter(b => b.status === 'want').length,
+        notes: state.notes.filter(n => String(n.date || '').startsWith(prefix)).length,
+        reviewed: inPeriod.filter(b => b.userReview && b.userReview.trim()).length
+      };
+    }
+
+    function stackJoke(cm) {
+      if (cm >= 170) return '어른 키를 넘었어요. 이 정도면 책탑의 주인 🏯';
+      if (cm >= 110) return '초등학생 키만큼 쌓였어요 🧒';
+      if (cm >= 72) return '책상 높이를 넘었어요. 책 위에서 책을 읽을 수 있어요 🪑';
+      if (cm >= 30) return '고양이가 올려다볼 높이예요 🐈';
+      if (cm >= 10) return '머그컵보다 높이 쌓였어요 ☕';
+      return '컵받침으로는 이미 충분해요 🫖';
     }
 
     function renderStatsView() {
-      const ds = getStatsDataset(statsPeriod);
-      const maxVal = Math.max(1, ...ds.bars.map(b => b.value));
+      if (!['month', 'year', 'all'].includes(statsPeriod)) statsPeriod = 'all';
+      const s = getReadingStats(statsPeriod);
+      const n = s.done.length;
+      const tierIndex = TIERS.reduce((found, t, i) => (n >= t[0] ? i : found), 0);
+      const [floor, tier, icon] = TIERS[tierIndex];
+      const next = TIERS[tierIndex + 1];
+      const toNext = next ? Math.round(((n - floor) / (next[0] - floor)) * 100) : 100;
+      const label = { month: '이번 달', year: '올해', all: '지금까지' }[statsPeriod];
+      const maxMonth = Math.max(...s.months);
+      const card = (emoji, title, value, sub) => `
+        <div class="bg-surface rounded-2xl p-4 shadow-card min-w-0">
+          <p class="text-[11px] text-muted">${emoji} ${title}</p>
+          <p class="font-serif text-lg font-bold text-ink mt-1 break-keep leading-snug">${value}</p>
+          <p class="text-[10px] text-muted mt-1 break-keep">${sub}</p>
+        </div>`;
+      const honor = [
+        s.best && card('🏆', '인생책 후보', escapeHtml(s.best.title), `${Number(s.best.rating).toFixed(1)}점`),
+        s.thickest && card('🧱', '벽돌 깨기', escapeHtml(s.thickest.title), `${s.thickest.pages}쪽을 끝까지!`),
+        s.author && card('💘', '모스트 작가', escapeHtml(s.author[0]), `${s.author[1]}권 · ${s.author[1] > 1 ? '이쯤이면 팬' : '첫 만남'}`),
+        s.avgRating && card('⚖️', '평점 성향', `평균 ${s.avgRating.toFixed(1)}점`, s.avgRating >= 4 ? '책에게 후한 천사' : (s.avgRating >= 3 ? '공정한 심사위원' : '깐깐한 평론가'))
+      ].filter(Boolean);
       return `
-        <div class="space-y-4 fade-up">
+        <div class="space-y-3 fade-up">
           <div class="flex items-center justify-between px-1">
-            <h2 class="font-serif text-lg font-bold text-ink">독서 통계</h2>
+            <h2 class="font-serif text-lg font-bold text-ink">내 독서 전적</h2>
             <div class="flex gap-1 bg-surface p-1 rounded-xl shadow-card">
-              ${['week', 'month', 'year'].map(p => `
-                <button type="button" onclick="statsPeriod='${p}'; renderCurrentView();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${statsPeriod === p ? 'bg-forest text-white' : 'text-muted'}">${p === 'week' ? '주간' : (p === 'month' ? '월간' : '연간')}</button>
-              `).join('')}
+              ${[['month', '이번 달'], ['year', '올해'], ['all', '전체']].map(([p, name]) => `
+                <button type="button" onclick="statsPeriod='${p}'; renderCurrentView();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${statsPeriod === p ? 'bg-forest text-white' : 'text-muted'}">${name}</button>`).join('')}
             </div>
           </div>
+
+          <div class="rounded-[26px] p-6 text-white shadow-soft" style="background:linear-gradient(135deg,#1F3D32,#2E5A49 55%,#8A6A3F)">
+            <p class="text-xs text-white/70">${label} 당신이 넘긴 페이지</p>
+            <p class="font-serif text-5xl font-bold mt-1">${s.pages.toLocaleString()}<span class="text-xl">쪽</span></p>
+            <p class="text-xs text-white/85 mt-2">${s.pages ? `약 ${s.hours}시간 (1쪽 1.5분 추정) · 영화 ${Math.floor(s.hours / 2)}편 대신 책을 골랐어요 🍿` : '진도를 저장하면 여기에 쌓여요.'}</p>
+          </div>
+
+          <div class="bg-surface rounded-[24px] p-5 shadow-card">
+            <div class="flex items-center gap-3">
+              <span class="text-4xl">${icon}</span>
+              <div class="flex-1 min-w-0">
+                <p class="text-[11px] text-muted">독서 티어 (누적 완독 ${n}권)</p>
+                <p class="font-serif text-xl font-bold text-ink">${tier}</p>
+              </div>
+            </div>
+            <div class="h-2 bg-bg rounded-full overflow-hidden mt-3"><div class="h-full bg-forest rounded-full" style="width:${toNext}%"></div></div>
+            <p class="text-[11px] text-muted mt-1.5">${next ? `${next[1]}까지 ${next[0] - n}권 남았어요` : '더 올라갈 곳이 없어요. 전설입니다.'}</p>
+          </div>
+
           <div class="grid grid-cols-2 gap-3">
-            <div class="bg-surface rounded-2xl p-4 shadow-card"><p class="text-[11px] text-muted">완독 권수</p><p class="font-serif text-2xl font-bold text-forest mt-1">${ds.kpis.done}권</p></div>
-            <div class="bg-surface rounded-2xl p-4 shadow-card"><p class="text-[11px] text-muted">독후감 완료율</p><p class="font-serif text-2xl font-bold text-oak mt-1">${ds.kpis.rate}%</p></div>
-            <div class="bg-surface rounded-2xl p-4 shadow-card"><p class="text-[11px] text-muted">누적 읽은 페이지</p><p class="font-serif text-2xl font-bold text-ink mt-1">${ds.kpis.pages.toLocaleString()}p</p></div>
-            <div class="bg-surface rounded-2xl p-4 shadow-card"><p class="text-[11px] text-muted">평균 완독 기간</p><p class="font-serif text-2xl font-bold text-ink mt-1">${ds.kpis.avgDays}일</p></div>
+            ${card('📚', `${label} 완독`, `${s.inPeriod.length}권`, `감상평까지 ${s.reviewed}권`)}
+            ${card('🔥', '연속 독서', `${s.streak}일`, s.streak ? '끊기면 아까워요!' : '오늘 1쪽부터 다시 시작')}
+            ${card('🗼', '책탑 높이', `${s.stackCm.toFixed(1)}cm`, stackJoke(s.stackCm))}
+            ${card('🤹', '병렬 독서', `${s.reading}권 동시에`, s.reading >= 5 ? '책 저글링 장인' : '여유로운 한 상')}
+            ${card('✍️', '퀵노트', `${s.notes}개`, s.notes ? '문장 수집가' : '첫 문장을 주워보세요')}
+            ${card('🛒', '읽고 싶어 담은 책', `${s.want}권`, s.want > n ? '사는 속도가 더 빨라요' : '서점이 기다려요')}
           </div>
-          <div class="bg-surface rounded-[24px] p-5 shadow-soft space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="font-serif text-sm font-bold text-ink">${ds.title}</h3>
-              <span class="text-[10px] font-semibold text-muted bg-bg px-2.5 py-1 rounded-full">최고 ${maxVal}p</span>
-            </div>
-            <div class="h-44 flex items-end justify-between gap-1.5 pt-4">
-              ${ds.bars.map(item => {
-                const pct = Math.max(8, Math.round((item.value / maxVal) * 100));
-                const isMax = item.value === maxVal;
-                return `
-                  <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">
-                    <span class="text-[9px] font-semibold ${isMax ? 'text-forest' : 'text-muted'} mb-1">${item.value}</span>
-                    <div class="w-full max-w-[32px] h-full flex items-end">
-                      <div class="bar-fill w-full rounded-t-lg ${isMax ? 'bg-forest' : 'bg-forest/35'}" style="height:${pct}%"></div>
-                    </div>
-                    <span class="text-[10px] ${isMax ? 'font-bold text-ink' : 'text-muted'} mt-1.5 truncate">${item.label}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+
+          ${honor.length ? `<p class="text-xs font-bold text-ink px-1 pt-1">명예의 전당</p><div class="grid grid-cols-2 gap-3">${honor.join('')}</div>` : ''}
+
+          <div class="bg-surface rounded-[24px] p-5 shadow-soft">
+            <h3 class="font-serif text-sm font-bold text-ink">올해 월별 읽은 쪽수</h3>
+            ${maxMonth ? `<div class="h-32 flex items-end gap-1 mt-3">
+              ${s.months.map((v, i) => `
+                <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-center">
+                  <span class="text-[8px] text-muted">${v || ''}</span>
+                  <div class="w-full rounded-t ${v === maxMonth ? 'bg-forest' : 'bg-forest/35'}" style="height:${Math.round(v / maxMonth * 80)}%"></div>
+                  <span class="text-[9px] text-muted mt-1">${i + 1}</span>
+                </div>`).join('')}
+            </div>` : '<p class="text-xs text-muted mt-2">아직 기록이 없어요. 책상에서 진도를 저장하면 그래프가 생겨요.</p>'}
           </div>
+
+          <p class="text-[10px] text-muted px-1 break-keep">'이번 달·올해' 쪽수는 오늘부터 저장하는 진도로 쌓여요. 예전에 읽고 바로 책장에 넣은 책은 '전체'에만 들어가요.</p>
+
           <div class="bg-surface rounded-[24px] p-5 shadow-soft space-y-3">
             <div class="flex items-center justify-between gap-2">
-              <div>
-                <h3 class="font-serif text-sm font-bold text-ink">AI 독서 회고</h3>
-                <p class="text-[11px] text-muted">완독 기록과 퀵노트를 묶어 회고문을 만듭니다</p>
-              </div>
+              <h3 class="font-serif text-sm font-bold text-ink">AI 독서 회고</h3>
               <div class="flex gap-1.5 shrink-0">
                 <button type="button" onclick="generateRetrospective('month')" class="text-[11px] font-bold bg-forestLight text-forest px-2.5 py-1.5 rounded-xl">월간 회고</button>
                 <button type="button" onclick="generateRetrospective('year')" class="text-[11px] font-bold bg-oakLight text-oak px-2.5 py-1.5 rounded-xl">연간 회고</button>
               </div>
             </div>
-            <div id="retrospective-output" class="bg-bg rounded-2xl p-3.5 text-xs font-batang text-ink/90 whitespace-pre-line leading-relaxed">아직 생성된 회고가 없습니다. 월간 또는 연간 회고 버튼을 눌러보세요.</div>
+            <div id="retrospective-output" class="bg-bg rounded-2xl p-3.5 text-xs font-batang text-ink/90 whitespace-pre-line leading-relaxed">월간 또는 연간 회고 버튼을 눌러보세요.</div>
           </div>
         </div>
       `;
@@ -1919,7 +2070,9 @@
       if (!out) return;
       out.textContent = `${period === 'year' ? '연간' : '월간'} 독서 회고를 작성 중입니다...`;
 
-      const doneBooks = state.books.filter(b => b.status === 'done');
+      const doneBooks = getReadingStats(period).inPeriod;
+      const prefix = daysAgoISO(0).slice(0, period === 'year' ? 4 : 7);
+      const periodNotes = state.notes.filter(n => String(n.date || '').startsWith(prefix));
       try {
         const res = await fetch(`${WORKER_URL}/retrospective`, {
           method: 'POST',
@@ -1927,7 +2080,7 @@
           body: JSON.stringify({
             period,
             books: doneBooks.map(b => ({ title: b.title, author: b.author, userReview: b.userReview || '' })),
-            notes: state.notes
+            notes: periodNotes
           })
         });
         const data = await res.json();
@@ -1936,7 +2089,7 @@
       } catch (err) {
         console.error(err);
         const titles = doneBooks.map(b => `《${b.title}》`).join(', ') || '아직 없음';
-        out.textContent = `[로컬 요약]\n완독 도서: ${titles}\n메모 수: ${state.notes.length}개\n이번 ${period === 'year' ? '연도' : '달'}에는 기록한 문장을 다시 묶어 나만의 키워드로 정리해 보세요.`;
+        out.textContent = `[로컬 요약]\n완독 도서: ${titles}\n메모 수: ${periodNotes.length}개\n이번 ${period === 'year' ? '연도' : '달'}에는 기록한 문장을 다시 묶어 나만의 키워드로 정리해 보세요.`;
       }
     }
 
@@ -2029,18 +2182,18 @@
     function rememberSearch(value) {
       const term = String(value || '').trim();
       if (!term) return;
-      state.recentSearches = [term, ...(state.recentSearches || []).filter(t => t !== term)].slice(0, 15);
+      state.recentSearches = [term, ...(state.recentSearches || []).filter(t => t !== term)].slice(0, 8);
       saveState();
     }
 
     function renderRecentSearches(container) {
-      const terms = state.recentSearches || [];
+      const terms = (state.recentSearches || []).slice(0, 8);
       container.innerHTML = terms.length
         ? terms.map((t, i) => `
           <div class="flex items-center bg-bg/80 rounded-2xl">
             <button type="button" onclick="searchRecent(${i})" class="flex-1 min-w-0 truncate text-left px-4 py-3 text-sm text-ink">🕘 ${escapeHtml(t)}</button>
             <button type="button" onclick="removeRecent(${i})" class="px-4 py-3 text-muted" aria-label="지우기">✕</button>
-          </div>`).join('')
+          </div>`).join('') + '<button type="button" onclick="clearRecent()" class="block mx-auto text-[11px] text-muted underline py-2">전체 지우기</button>'
         : '<p class="text-center py-8 text-xs text-muted">최근 검색한 내용이 없어요.</p>';
     }
 
@@ -2050,6 +2203,12 @@
       if (!input || !term) return;
       input.value = term;
       runCatalogSearch(true);
+    }
+
+    function clearRecent() {
+      state.recentSearches = [];
+      saveState();
+      renderCatalogSearchResults();
     }
 
     function removeRecent(i) {
@@ -2090,7 +2249,8 @@
       }
 
       container.innerHTML = list.map((item, idx) => {
-        const alreadyExists = Boolean(findSameBook(item));
+        const owned = findSameBook(item);
+        const alreadyExists = Boolean(owned);
         const metaParts = [item.author || '저자 미상'];
         if (item.pages) metaParts.push(`${item.pages}p`);
         if (item.publishDate) metaParts.push(item.publishDate);
@@ -2104,7 +2264,7 @@
               <p class="text-[10.5px] text-ink/70 truncate mt-1">${escapeHtml(item.summary || '')}</p>
             </div>
             <span class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full ${alreadyExists ? 'bg-oakLight text-oak' : 'bg-forestLight text-forest'}">
-              ${alreadyExists ? '보유중' : '추가'}
+              ${alreadyExists ? ({ done: '책장', reading: '책상', want: '서점' }[owned.status] || '보유중') : '추가'}
             </span>
           </button>
         `;
