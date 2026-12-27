@@ -157,7 +157,7 @@
     }
 
     .spine-drawn.with-cover { background-size: cover !important; background-position: center !important; color: #fff !important; }
-    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 8px 4px; border-radius: 3px; max-height: 100%; overflow: hidden; }
+    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 8px 2px; border-radius: 3px; max-height: 100%; overflow: hidden; }
 
     /* 커버 플로우 미리보기 */
     .bookshelf { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -941,7 +941,7 @@
       } else if (activeTab === 'library') {
         main.innerHTML = renderLibraryView();
         if (librarySubTab === 'desk' && !deskListMode) initDeskDrag();
-        if (librarySubTab === 'shelf') initShelfPreview();
+        if (librarySubTab === 'shelf') { initShelfPreview(); fillBookSizes(); }
       } else if (activeTab === 'notes') {
         main.innerHTML = renderNotesView();
       } else {
@@ -1297,20 +1297,51 @@
 
     let shelfListMode = false;
 
+    // 실제 크기가 없는 책장 책을 예스24에서 한 번씩 찾아 채움 (제미나이 사용 안 함)
+    let sizeBusy = false;
+    const sizeTried = new Set();
+    async function fillBookSizes() {
+      if (sizeBusy) return;
+      sizeBusy = true;
+      let found = false, book;
+      while ((book = state.books.find(b => b.status === 'done' && !b.size && b.itemId && !sizeTried.has(b.id)))) {
+        sizeTried.add(book.id);
+        try {
+          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(book.title)}&pageSize=20&v=2`);
+          if (!res.ok) break;
+          const data = await res.json();
+          const item = (data.books || []).find(b => String(b.itemId) === String(book.itemId));
+          const target = state.books.find(b => b.id === book.id);
+          if (target && item && item.size && item.size.length >= 2) { target.size = item.size; found = true; }
+        } catch (err) {
+          console.error(err);
+          break;
+        }
+      }
+      sizeBusy = false;
+      if (found) {
+        saveState();
+        if (activeTab === 'library' && librarySubTab === 'shelf') renderCurrentView();
+      }
+    }
+
     function renderSpine(book) {
       const palette = pickPaletteForTitle(book.title);
       const pages = Number(book.pages) || 300;
-      const height = 168 + (String(book.title).length * 7) % 17;
-      const width = Math.round(Math.min(70, Math.max(44, pages / 9)));
+      // 예스24의 실제 크기(mm): 가장 긴 값이 책 높이, 가장 짧은 값이 두께
+      const dims = (book.size || []).slice().sort((a, b) => b - a);
+      const height = dims.length >= 2 ? Math.round(Math.min(184, Math.max(120, dims[0] * 0.78))) : 160;
+      const thick = dims.length === 3 && dims[2] < 80 ? dims[2] * 1.6 : pages / 12; // 두께 정보가 없으면 쪽수 비례
+      const width = Math.round(Math.min(80, Math.max(18, thick)));
       const id = book.itemId || ((book.coverUrl || '').match(/goods\/(\d+)/i) || [])[1];
       const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
       const bg = cover
         ? `background-image:linear-gradient(90deg, rgba(0,0,0,0.3), rgba(255,255,255,0.12) 30%, rgba(0,0,0,0.3)), url('${escapeHtml(cover)}');`
         : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
-      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
+      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(17, Math.round(width * 0.55))}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
       return `
         <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
-          ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
+          ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
             <span hidden>${drawn}</span>` : drawn}
         </button>`;
     }
@@ -1961,7 +1992,8 @@
             summary: b.publishDate ? `${formatPublishDate(b.publishDate)} 출간 · 예스24 도서` : '예스24 검색 결과',
             quote: '',
             source: 'yes24',
-            itemId: b.itemId || ''
+            itemId: b.itemId || '',
+            size: b.size || null
           };
         });
         if (isImmediate && latestRemoteResults.length) rememberSearch(query);
@@ -2094,6 +2126,7 @@
         currentChapter: 1,
         chapters: [],
         itemId: item.itemId || '',
+        size: item.size || null,
         coverUrl: item.coverUrl || '',
         coverBg: item.coverBg || pickPaletteForTitle(item.title).coverBg,
         coverText: item.coverText || pickPaletteForTitle(item.title).coverText,
