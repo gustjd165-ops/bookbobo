@@ -160,6 +160,42 @@
     .spine-drawn.tinted i { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(16px) saturate(1.4) brightness(.72); }
     .spine-drawn.tinted b { position: relative; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 
+    /* 완독 애니메이션 */
+    #finish-anim { position: fixed; inset: 0; z-index: 58; overflow: hidden; cursor: pointer; }
+    #finish-anim .fa-dim { position: absolute; inset: 0; background: #1C1712; opacity: 0; }
+    #finish-anim .fa-cap, #finish-anim .fa-skip { position: absolute; width: 100%; text-align: center; color: #fff; opacity: 0; }
+    #finish-anim .fa-cap { font-size: 20px; font-weight: 700; }
+    #finish-anim .fa-skip { bottom: calc(28px + env(safe-area-inset-bottom)); font-size: 11px; color: rgba(255,255,255,.55); }
+    #finish-anim .fa-book { position: absolute; width: 300px; height: 216px; opacity: 0; perspective: 1100px; transform-style: preserve-3d; }
+    #finish-anim .fa-board { position: absolute; top: -7px; width: 157px; height: 232px; background: #24483D; box-shadow: 0 22px 34px rgba(0,0,0,.45); }
+    #finish-anim .fa-bl { left: -7px; border-radius: 9px 0 0 9px; }
+    #finish-anim .fa-br { left: 150px; border-radius: 0 9px 9px 0; }
+    #finish-anim .fa-page-l, #finish-anim .fa-page-r, #finish-anim .fa-front { position: absolute; top: 0; width: 150px; height: 216px; overflow: hidden; padding: 22px 18px; }
+    #finish-anim .fa-page-l, #finish-anim .fa-front { left: 0; border-radius: 4px 0 0 4px; background: linear-gradient(90deg, #FCFAF6 78%, #F1ECE3 95%, #DDD6CA); }
+    #finish-anim .fa-page-l { box-shadow: -2px 0 0 #E4DED3, -4px 0 0 #F6F2EA; }
+    #finish-anim .fa-page-r { left: 150px; border-radius: 0 4px 4px 0; background: linear-gradient(270deg, #FCFAF6 78%, #F1ECE3 95%, #DDD6CA); box-shadow: 2px 0 0 #E4DED3, 4px 0 0 #F6F2EA; }
+    #finish-anim u { display: block; height: 2px; margin-bottom: 9px; background: #D9D3C8; border-radius: 2px; }
+    #finish-anim em { display: block; width: 22px; height: 1px; background: #B39366; margin: 14px auto; }
+    #finish-anim .fa-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13px; word-break: keep-all; }
+    #finish-anim .fa-author { display: block; font-size: 9px; color: #9A9287; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #finish-anim .fa-end { font-size: 9px; letter-spacing: 3px; color: #B39366; margin-bottom: 18px; }
+    #finish-anim .fa-page { position: absolute; right: 16px; bottom: 10px; font-size: 8px; color: #B7AFA3; }
+    #finish-anim .fa-ribbon { position: absolute; left: 147px; top: 210px; width: 7px; height: 40px; background: #B39366; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
+    #finish-anim .fa-flap { position: absolute; left: 0; top: 0; width: 150px; height: 216px; transform-origin: right center; transform-style: preserve-3d; }
+    #finish-anim .fa-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+    #finish-anim .fa-back { transform: rotateY(180deg); overflow: hidden; border-radius: 4px; }
+    #finish-anim .fa-cover { position: absolute; width: 150px; height: 216px; opacity: 0; overflow: hidden; border-radius: 4px; box-shadow: 0 20px 36px rgba(0,0,0,.45); }
+    #finish-anim .fa-back > div, #finish-anim .fa-cover > div { width: 150px; height: 216px; aspect-ratio: auto; }
+    #finish-anim .fa-spine { position: absolute; opacity: 0; }
+    #finish-anim .fa-spine > * { display: flex; }
+    #finish-anim .fa-spine > img { display: block; object-fit: fill; box-shadow: 2px 0 5px rgba(0,0,0,.45); }
+    #finish-anim .fa-note { position: absolute; opacity: 0; background: #fff; border-radius: 16px; padding: 6px 14px; box-shadow: 0 12px 28px rgba(0,0,0,.3); }
+    #finish-anim .fa-note small { display: block; color: #9C7A54; font-size: 10px; font-weight: 700; }
+    #finish-anim .fa-note p { margin: 0; font-size: 12px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #finish-anim canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+    .sheet-up { animation: sheet-up .5s cubic-bezier(.22,1,.36,1); }
+    @keyframes sheet-up { from { transform: translateY(100%); } }
+
     /* 커버 플로우 미리보기 */
     .bookshelf { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .spine-slot img { pointer-events: none; -webkit-user-drag: none; }
@@ -1024,11 +1060,86 @@
       return quote;
     }
 
+    // 마지막으로 손댄 날: 진도 저장, 퀵노트, 책상에 올린 날 중 가장 최근
+    function idleDays(book) {
+      const dates = [book.lastReadDate, book.registeredDate, ...state.notes.filter(n => n.bookId === book.id).map(n => n.date)]
+        .filter(Boolean).map(d => String(d).slice(0, 10)).sort();
+      return dates.length ? diffDays(dates[dates.length - 1], daysAgoISO(0)) : 0;
+    }
+
+    // 표지 위에 소복이 쌓인 먼지 그림 (d: 0~1). 한 번 그린 건 다시 씀
+    const dustCache = new Map();
+    function dustImage(d) {
+      if (dustCache.has(d)) return dustCache.get(d);
+      const W = 192, H = 288;
+      let seed = 5;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const smooth = cell => {
+        const gw = Math.ceil(W / cell) + 2, grid = Array.from({ length: gw * (Math.ceil(H / cell) + 2) }, rnd);
+        return (x, y) => {
+          const gx = x / cell, gy = y / cell, ix = gx | 0, iy = gy | 0, fx = gx - ix, fy = gy - iy;
+          const a = grid[iy * gw + ix], b = grid[iy * gw + ix + 1], c = grid[(iy + 1) * gw + ix], e = grid[(iy + 1) * gw + ix + 1];
+          return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+        };
+      };
+      const big = smooth(14), small = smooth(4);
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const g = canvas.getContext('2d');
+      if (!g) return '';
+      const image = g.createImageData(W, H), edge = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        edge[i] = Math.max(0, Math.min(1, 1 - (y / H) / (0.10 + 0.62 * d) + (big(x, y) - 0.5) * 0.3 + (small(x, y) - 0.5) * 0.16));
+        const grain = Math.max(0, Math.min(1, (rnd() - 0.72) * 3.2)) * d * (0.2 + 0.6 * edge[i]);
+        const alpha = Math.min(1, d * (Math.pow(edge[i], 1.1) * 0.93 + 0.14) + grain);
+        image.data.set([170, 161, 145, Math.round(alpha * 255)], i * 4);
+      }
+      g.putImageData(image, 0, 0);
+      for (let n = 0; n < 1000 * d; n++) {
+        const x = rnd() * W, y = rnd() * H, r = 0.4 + Math.pow(rnd(), 3);
+        g.fillStyle = `rgba(116,106,90,${(0.45 + 0.55 * rnd()) * (0.25 + 0.65 * edge[(y | 0) * W + (x | 0)])})`;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      const url = canvas.toDataURL();
+      dustCache.set(d, url);
+      return url;
+    }
+
+    function dustSection() {
+      const books = state.books.filter(b => b.status === 'reading')
+        .map(b => ({ b, days: idleDays(b) }))
+        .sort((x, y) => y.days - x.days);
+      return `
+          <section class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="font-serif text-[15px] font-bold text-ink">먼지 쌓이는 중</h2>
+              <button type="button" onclick="openLibrarySpace('desk')" class="text-[11px] text-forest font-semibold">전체 보기 →</button>
+            </div>
+            <div class="bg-surface rounded-[18px] shadow-card py-3.5">
+              ${books.length ? `<div class="flex gap-3 overflow-x-auto no-scrollbar px-3.5">
+                ${books.map(({ b, days }) => {
+                  // 3일부터 쌓이기 시작해 30일쯤이면 가득
+                  const dust = days < 3 ? 0 : Math.round(Math.min(1, 0.2 + (days - 3) * 0.03) * 20) / 20;
+                  return `
+                  <button type="button" onclick="openDeskBookModal('${b.id}')" aria-label="${escapeHtml(b.title)}" class="shrink-0 w-[96px] active:scale-[0.97] transition">
+                    <div class="relative rounded-md shadow-card overflow-hidden">
+                      <div style="filter:saturate(${(1 - dust * 0.38).toFixed(2)})">${renderCoverCard(b, 'w-[96px]')}</div>
+                      ${dust ? `<img src="${dustImage(dust)}" alt="" class="absolute inset-0 w-full h-full pointer-events-none" />` : ''}
+                      <span class="absolute left-1.5 top-1.5 text-[11px] font-extrabold text-white rounded-md px-1.5 py-0.5" style="background:rgba(36,33,30,.78)">${days ? 'D+' + days : '오늘'}</span>
+                    </div>
+                    <div class="h-[5px] rounded-full overflow-hidden mt-2.5" style="background:#EDE7DC"><div class="h-full bg-forest" style="width:${getProgress(b)}%"></div></div>
+                  </button>`;
+                }).join('')}
+              </div>` : '<p class="text-center text-xs text-muted py-6">독서대가 비어 있어요.</p>'}
+            </div>
+          </section>`;
+    }
+
     function renderHomeView() {
       const reading = state.books.filter(b => b.status === 'reading');
       const done = state.books.filter(b => b.status === 'done');
       const want = state.books.filter(b => b.status === 'want');
-      const recentBooks = [...reading, ...done].slice(0, 8);
 
       if (!currentQuote) currentQuote = pickQuote();
       const q = currentQuote;
@@ -1060,20 +1171,7 @@
             </button>
           </section>
 
-          <section class="space-y-3">
-            <div class="flex items-center justify-between px-1">
-              <h2 class="font-serif text-[15px] font-bold text-ink">최근 읽은 책</h2>
-              <button type="button" onclick="openLibrarySpace('desk')" class="text-[11px] text-forest font-semibold">전체 보기 →</button>
-            </div>
-            <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-5 px-5">
-              ${recentBooks.map(b => `
-                <button type="button" onclick="${b.status === 'done' ? `openShelfBookModal('${b.id}')` : `openDeskBookModal('${b.id}')`}" class="shrink-0 w-[96px] text-left active:scale-[0.97] transition">
-                  <div class="shadow-card rounded-md overflow-hidden">${renderCoverCard(b, 'w-[96px]')}</div>
-                  <p class="font-serif text-[11px] font-bold text-ink truncate mt-2 text-center">${escapeHtml(b.title)}</p>
-                </button>
-              `).join('')}
-            </div>
-          </section>
+          ${dustSection()}
         </div>
       `;
     }
@@ -1408,7 +1506,7 @@
       const fontSize = Math.max(8, Math.min(14, Math.round(width * 0.6), Math.floor((height - 22) / Math.max(1, book.title.length) * 10) / 10));
       const drawn = `<span class="spine-drawn ${cover ? 'tinted' : ''}" style="height:${height}px; width:${width}px; font-size:${fontSize}px; ${bg}">${tint}<b>${escapeHtml(book.title)}</b></span>`;
       return `
-        <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
+        <button type="button" class="spine-slot" style="${book.id === finishingId ? 'visibility:hidden' : ''}" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
           ${sides.length ? `<img src="${escapeHtml(sides[0])}" data-next="${escapeHtml(sides.slice(1).join(' '))}" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
             <span hidden>${drawn}</span>` : drawn}
         </button>`;
@@ -1636,7 +1734,7 @@
     function pageLine(book) {
       const text = !knownPages(book) ? '쪽수 정보 없음'
         : (book.status === 'reading' ? `${Number(book.currentPage) || 0} / ${book.pages}쪽` : `총 ${book.pages}쪽`);
-      return `<p class="text-[11px] text-muted">📄 ${text} <button type="button" onclick="editPages('${book.id}')" class="underline text-[10px] ml-1">수정</button></p>`;
+      return `<p class="text-[11px] text-muted">📄 ${text}</p>`;
     }
 
     // 쪽수가 바뀌어도 읽은 비율은 그대로
@@ -1647,20 +1745,6 @@
       else book.currentPage = Math.round(Math.min(1, ratio) * pages);
       book.pages = pages;
       book.pagesUnknown = false;
-    }
-
-    function editPages(bookId) {
-      const book = state.books.find(b => b.id === bookId);
-      if (!book) return;
-      const value = prompt('전체 쪽수를 입력해주세요.', knownPages(book) ? book.pages : '');
-      if (value === null) return;
-      const pages = Math.round(Number(value));
-      if (!(pages > 0 && pages < 10000)) { showToast('쪽수를 숫자로 입력해주세요.'); return; }
-      setPages(book, pages);
-      book.pagesManual = true;
-      saveState();
-      renderCurrentView();
-      ({ done: openShelfBookModal, reading: openDeskBookModal, want: openStoreBookModal })[book.status](bookId);
     }
 
     function openStoreBookModal(bookId) {
@@ -1719,29 +1803,29 @@
             <div class="shadow-book rounded-md overflow-hidden shrink-0">${renderCoverCard(book, 'w-[60px]')}</div>
             <div class="flex-1 min-w-0 space-y-1.5">
               <p class="font-serif font-bold text-sm text-ink break-keep leading-snug" style="text-wrap:balance">${titleHtml(book.title)}</p>
-              <p class="text-xs text-muted">${escapeHtml(book.author)} · ${getProgress(book)}%</p>
+              <p class="text-xs text-muted">${escapeHtml(book.author)}</p>
               ${pageLine(book)}
               <div class="w-full h-2 bg-bg rounded-full overflow-hidden">
                 <div class="h-full bg-forest rounded-full" style="width:${getProgress(book)}%"></div>
               </div>
               <div class="flex items-center gap-2 pt-1">
-                <select id="modal-unit" onchange="changeProgressUnit('${book.id}', this.value)" class="bg-bg rounded-lg px-1 py-1 text-[11px] text-muted outline-none">
+                <select id="modal-unit" onchange="changeProgressUnit('${book.id}', this.value)" class="w-[54px] bg-bg rounded-lg px-1 py-1 text-[11px] text-muted outline-none">
                   <option value="page" ${book.progressUnit === 'page' ? 'selected' : ''}>쪽수</option>
                   <option value="percent" ${book.progressUnit !== 'page' ? 'selected' : ''}>%</option>
                 </select>
-                <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit !== 'page' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit !== 'page' ? 100 : (book.pages || 2000)}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
+                <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit !== 'page' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit !== 'page' ? 100 : (book.pages || 2000)}" class="w-12 bg-bg rounded-lg px-1 py-1 text-xs font-bold text-center text-ink outline-none" />
                 <span id="modal-unit-total" class="text-[10px] text-muted">${book.progressUnit !== 'page' ? '%' : '/ ' + book.pages + 'p'}</span>
               </div>
             </div>
           </div>
           <button type="button" onclick="saveProgress('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-xl text-xs">진도 저장</button>
-          <div id="recap-box" data-id="${book.id}">${recapHtml(book)}</div>
+          <div id="recap-box" class="empty:hidden" data-id="${book.id}">${recapHtml(book)}</div>
           <button type="button" onclick="toggleNoteForm()" class="w-full bg-oakLight text-oak font-bold py-3 rounded-xl text-xs">✍️ 퀵노트</button>
           <div id="note-form" class="hidden space-y-2">
             <textarea id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30"></textarea>
             <button type="button" onclick="addQuickNote('${book.id}')" class="w-full bg-forest text-white font-bold py-2.5 rounded-xl text-xs">메모 저장하기</button>
           </div>
-          <div id="book-notes">${notesHtml(book.id)}</div>
+          <div id="book-notes" class="empty:hidden">${notesHtml(book.id)}</div>
           <button type="button" onclick="completeBookWithDraft('${book.id}')" class="w-full bg-forestLight text-forest font-bold py-3 rounded-xl text-xs active:scale-[0.98] transition">🎉 완독했어요! 책장에 꽂기</button>
           <button type="button" onclick="deleteBookById('${book.id}')" class="w-full bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-xl text-xs active:scale-[0.98] transition">책 삭제</button>
         </div>
@@ -1776,7 +1860,6 @@
       logReading(book.id, delta);
       saveState(); closeModal('detail-modal'); renderCurrentView();
       showToast('진도를 저장했습니다.');
-      if (delta !== 0 && page > 0) makeRecap(book.id);
     }
 
     function logReading(bookId, pages) {
@@ -1789,14 +1872,15 @@
       const busy = recapBusy.has(book.id);
       const r = book.recap;
       if (!(Number(book.currentPage) > 0)) return '';
+      if (!r) return `<button type="button" onclick="makeRecap('${book.id}')" ${busy ? 'disabled' : ''} class="w-full bg-bg text-forest font-bold py-3 rounded-xl text-xs">${busy ? '요약하는 중입니다...' : '📖 이전 내용 요약'}</button>`;
       return `<div class="bg-bg rounded-2xl p-4 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-[11px] font-bold text-forest">지난 이야기${r ? ` · ${r.percent}%까지` : ''}</p>
-          <button type="button" onclick="makeRecap('${book.id}')" class="text-[10px] font-semibold text-forest underline">${r ? '다시 만들기' : '요약 만들기'}</button>
+          <p class="text-[11px] font-bold text-forest">지난 이야기 · ${r.percent}%까지</p>
+          <button type="button" onclick="makeRecap('${book.id}')" class="text-[10px] font-semibold text-forest underline">다시 만들기</button>
         </div>
         ${busy ? '<p class="text-xs text-muted">요약하는 중입니다...</p>' : ''}
-        ${r ? `<p class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-relaxed">${escapeHtml(r.text)}</p>
-        <p class="text-[10px] text-muted">AI가 책 소개·목차·내 메모로 추정한 내용이라 실제와 다를 수 있어요.</p>` : ''}
+        <p class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-relaxed">${escapeHtml(r.text)}</p>
+        <p class="text-[10px] text-muted">AI가 책 소개·목차·내 메모로 추정한 내용이라 실제와 다를 수 있어요.</p>
       </div>`;
     }
 
@@ -1840,6 +1924,155 @@
     }
 
 
+    let finishingId = '';
+    // 펼친 책 → 퀵노트 → 덮으면서 표지와 색종이 → 책장에 옆면으로 꽂힘. 화면을 누르면 건너뜀
+    function playFinishAnimation(book) {
+      return new Promise(resolve => {
+        document.getElementById('finish-anim')?.remove();
+        const W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+        const top = Math.round(Math.max(290, H * 0.5)), mid = W / 2;
+
+        // 노트가 5개를 넘으면 처음부터 끝까지 골고루 5개
+        const all = state.notes.filter(n => n.bookId === book.id).slice().reverse();
+        const notes = all.length <= 5 ? all : [0, 1, 2, 3, 4].map(i => all[Math.round(i * (all.length - 1) / 4)]);
+        const C = notes.length ? 0.9 + notes.length * 0.6 + 0.7 : 1.3; // 책을 덮기 시작하는 시점
+
+        const slotOf = () => document.querySelector(`.spine-slot[data-id="${CSS.escape(book.id)}"]`);
+        const spineOf = () => { const s = slotOf(); return s && (s.querySelector(':scope > img') || s.querySelector('.spine-drawn')); };
+        slotOf()?.scrollIntoView({ block: 'center', behavior: 'instant' });
+
+        const lines = ws => ws.map(w => `<u style="width:${w}%"></u>`).join('');
+        const left = `<div class="font-serif" style="text-align:center;padding-top:46px"><b class="fa-title">${escapeHtml(baseTitle(book.title) || book.title)}</b><em></em><span class="fa-author">${escapeHtml(book.author)}</span></div>`;
+        const right = `<div class="font-serif fa-end">THE END</div>${lines([100, 94, 98, 62])}<div style="height:14px"></div>${lines([96, 100, 88, 97, 46])}${knownPages(book) ? `<span class="fa-page">${book.pages}</span>` : ''}`;
+        const cover = renderCoverCard(book, 'w-[150px]').replace('loading="lazy"', '');
+
+        const box = document.createElement('div');
+        box.id = 'finish-anim';
+        box.innerHTML = `
+          <div class="fa-dim"></div>
+          <div class="fa-cap font-serif" style="top:${Math.max(24, top - 330)}px">완독을 축하해요</div>
+          <div class="fa-book" style="left:${mid - 150}px;top:${top}px">
+            <div class="fa-board fa-bl"></div><div class="fa-board fa-br"></div><div class="fa-ribbon"></div>
+            <div class="fa-page-l">${left}</div><div class="fa-page-r">${right}</div>
+            <div class="fa-flap"><div class="fa-face fa-front">${left}</div><div class="fa-face fa-back">${cover}</div></div>
+          </div>
+          <div class="fa-cover" style="left:${mid - 75}px;top:${top}px">${cover}</div>
+          <div class="fa-spine"></div>
+          ${notes.map(n => `<div class="fa-note font-batang" style="width:${Math.min(270, W - 48)}px"><small>${escapeHtml(String(n.date || '').slice(5).replace('-', '.'))}</small><p>${escapeHtml(n.text)}</p></div>`).join('')}
+          <canvas width="${W * dpr}" height="${H * dpr}" style="width:${W}px;height:${H}px"></canvas>
+          <div class="fa-skip">화면을 누르면 건너뛰기</div>`;
+        document.body.appendChild(box);
+        document.body.style.overflow = 'hidden';
+
+        const $ = sel => box.querySelector(sel);
+        const cards = box.querySelectorAll('.fa-note');
+        const g = $('canvas').getContext('2d');
+        const clamp = x => Math.max(0, Math.min(1, x));
+        const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+        const seg = (t, a, b) => ease(clamp((t - a) / (b - a)));
+        const mix = (a, b, p) => a + (b - a) * p;
+        const rnd = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+        const colors = ['#E7C77E', '#B39366', '#FFFFFF', '#8FC2AE', '#E58F72'];
+        const show = (sel, on) => { $(sel).style.visibility = on ? 'visible' : 'hidden'; };
+
+        function fanfare(u) {
+          if (!g) return;
+          g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+          if (u <= 0 || u > 2.2) return;
+          const ox = mid, oy = top + 106;
+          if (u < 0.8) {
+            const p = u / 0.8, out = 1 - Math.pow(1 - p, 3);
+            g.globalAlpha = (1 - p) * 0.9; g.strokeStyle = '#E7C77E'; g.lineWidth = 3 * (1 - p) + 0.5; g.lineCap = 'round';
+            g.beginPath(); g.arc(ox, oy, 70 + 190 * out, 0, Math.PI * 2); g.stroke();
+            for (let i = 0; i < 18; i++) {
+              const a = i / 18 * Math.PI * 2, r = 125 + 110 * out, l = (i % 2 ? 18 : 32) * (1 - p);
+              g.beginPath(); g.moveTo(ox + Math.cos(a) * r, oy + Math.sin(a) * r); g.lineTo(ox + Math.cos(a) * (r + l), oy + Math.sin(a) * (r + l)); g.stroke();
+            }
+          }
+          for (let i = 0; i < 130; i++) {
+            const a = -Math.PI / 2 + (rnd(i) - 0.5) * 2.5, v = 260 + rnd(i + 7) * 420, k = (1 - Math.exp(-2.6 * u)) / 2.6;
+            const w = 4 + rnd(i + 11) * 4;
+            g.save(); g.globalAlpha = clamp((2.2 - u) / 0.6);
+            g.translate(ox + Math.cos(a) * v * k * 0.8 + Math.sin(u * 5 + i) * 6, oy + Math.sin(a) * v * k * 1.5 + 150 * u * u);
+            g.rotate(rnd(i + 3) * 6 + u * (rnd(i + 5) - 0.5) * 12); g.fillStyle = colors[i % colors.length];
+            g.fillRect(-w / 2, -w, w * Math.abs(Math.cos(u * 7 + i)) + 1, w * 1.9); g.restore();
+          }
+        }
+
+        let target = null, clone = null;
+        function seek(t) {
+          const inn = seg(t, 0, 0.7), close = seg(t, C, C + 0.9), fly = seg(t, C + 2.4, C + 3.4);
+          const side = seg(t, C + 3.0, C + 3.45), set = seg(t, C + 3.4, C + 3.85), closed = t >= C + 0.9;
+          $('.fa-dim').style.opacity = 0.82 * inn * (1 - seg(t, C + 2.2, C + 2.8));
+          $('.fa-cap').style.opacity = inn * (1 - seg(t, C + 2.0, C + 2.5));
+          $('.fa-cap').style.transform = `scale(${1 + 0.18 * Math.sin(Math.PI * clamp((t - C - 0.9) / 0.5))})`;
+          $('.fa-skip').style.opacity = inn * (1 - seg(t, C + 2.0, C + 2.4));
+          const bookEl = $('.fa-book');
+          bookEl.style.visibility = closed ? 'hidden' : 'visible';
+          bookEl.style.opacity = inn;
+          bookEl.style.transform = `translate(${-75 * close}px, ${mix(60, 0, inn)}px) scale(${mix(0.8, 1, inn)})`;
+          // 왼쪽 면이 오른쪽으로 넘어가며 덮임
+          $('.fa-flap').style.transform = `rotateY(${180 * close}deg)`;
+          const open = close === 0;
+          show('.fa-flap', !open && !closed); show('.fa-page-l', open && !closed); show('.fa-bl', close <= 0.5 && !closed);
+          show('.fa-page-r', !closed); show('.fa-br', !closed); show('.fa-ribbon', open && !closed);
+          cards.forEach((n, i) => {
+            const up = seg(t, 0.9 + i * 0.6, 1.5 + i * 0.6), back = seg(t, C - 0.5, C);
+            const x = (W - n.offsetWidth) / 2 + [-28, 28, -16, 22, -6][i];
+            n.style.left = mix((W - n.offsetWidth) / 2, Math.max(8, Math.min(W - n.offsetWidth - 8, x)), up) + 'px';
+            n.style.top = mix(mix(top + 68, top - 274 + i * 53, up), top + 78, back) + 'px';
+            n.style.opacity = up * (1 - back);
+            n.style.transform = `scale(${mix(0.3, 1, up) * (1 - 0.7 * back)}) rotate(${[-2, 2, -1, 1.5, -1.5][i] * up}deg)`;
+          });
+          fanfare(t - C - 0.85);
+
+          if (t >= C + 2.4 && !target) {
+            const el = spineOf(), r = el?.getBoundingClientRect();
+            target = r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: mid - 14, y: top, w: 28, h: 160 };
+            if (el) {
+              clone = el.cloneNode(true);
+              clone.removeAttribute('onload'); clone.removeAttribute('onerror');
+              clone.style.width = target.w + 'px'; clone.style.height = target.h + 'px';
+              Object.assign($('.fa-spine').style, { left: target.x + 'px', top: target.y + 'px' });
+              $('.fa-spine').appendChild(clone);
+            }
+          }
+          const c = $('.fa-cover');
+          const pop = 1 + 0.1 * Math.sin(Math.PI * clamp((t - C - 0.9) / 0.6));
+          const dx = target ? (target.x + target.w / 2 - mid) * fly : 0;
+          const dy = target ? (target.y + target.h / 2 - (top + 108)) * fly : 0;
+          c.style.opacity = closed && side < 1 ? 1 : 0;
+          c.style.transform = `translate(${dx}px, ${dy}px) scale(${target ? mix(pop, target.h / 216, fly) : pop}) perspective(700px) rotateY(${90 * side}deg)`;
+          const s = $('.fa-spine');
+          s.style.opacity = set > 0 ? 1 : 0;
+          s.style.transform = `perspective(500px) rotateY(${-90 * (1 - set)}deg)`;
+          s.style.filter = `drop-shadow(0 0 ${14 * Math.sin(Math.PI * clamp((t - C - 3.6) / 0.8))}px #FFE3A3)`;
+        }
+
+        let done = false, start = 0, frame = 0;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          cancelAnimationFrame(frame);
+          clearTimeout(guard);
+          box.remove();
+          document.body.style.overflow = '';
+          resolve();
+        };
+        const tick = now => {
+          if (!start) start = now;
+          const t = (now - start) / 1000;
+          try { seek(t); } catch (err) { console.error(err); finish(); return; }
+          if (t >= C + 4.6) { finish(); return; }
+          frame = requestAnimationFrame(tick);
+        };
+        const guard = setTimeout(finish, (C + 8) * 1000);
+        box.addEventListener('click', finish);
+        seek(0);
+        frame = requestAnimationFrame(tick);
+      });
+    }
+
     async function completeBookWithDraft(bookId) {
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
@@ -1853,8 +2086,16 @@
       saveState();
       closeModal('detail-modal');
       librarySubTab = 'shelf';
+      shelfListMode = false;
+      finishingId = bookId; // 꽂히는 장면 전까지 책장에서 잠시 비워둠
       switchTab('library');
+      await playFinishAnimation(book);
+      finishingId = '';
+      document.querySelectorAll('.spine-slot').forEach(el => { el.style.visibility = ''; });
       openShelfBookModal(bookId);
+      const sheet = document.getElementById('detail-modal-body');
+      sheet.classList.add('sheet-up');
+      setTimeout(() => sheet.classList.remove('sheet-up'), 600);
       showToast('완독 처리 완료! AI 독후감 초안을 불러오는 중입니다...');
       await regenerateReviewDraft(bookId);
     }
@@ -1903,7 +2144,7 @@
             <p id="review-draft-text" class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-[1.82] break-keep">${escapeHtml(draft || '아직 작성된 독후감이 없어요. 위의 AI 초안 생성을 눌러주세요.')}</p>
           </div>
 
-<div id="book-notes">${notesHtml(book.id)}</div>
+<div id="book-notes" class="empty:hidden">${notesHtml(book.id)}</div>
 
           <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">저장</button>
           <button type="button" onclick="deleteBookById('${book.id}')" class="w-full bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-2xl text-xs active:scale-[0.98] transition">서재에서 삭제</button>
@@ -1970,20 +2211,94 @@
       navigator.clipboard?.writeText(text).then(() => showToast('독후감을 복사했습니다.')).catch(() => showToast('복사 권한을 확인해주세요.'));
     }
 
+    function noteCard(n, bookId, full) {
+      return `
+        <div class="bg-bg rounded-2xl p-3.5 space-y-1" data-note="${n.id}">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] text-muted">${escapeHtml(n.date || '')}</span>
+            <span class="flex gap-2.5">
+              <button type="button" onclick="editNote('${n.id}', this)" class="text-[10px] text-muted underline">수정</button>
+              <button type="button" onclick="deleteNote('${n.id}', '${bookId}')" class="text-[11px] text-muted px-1" aria-label="메모 삭제">✕</button>
+            </span>
+          </div>
+          <p class="font-batang text-xs text-ink leading-relaxed whitespace-pre-line break-words ${full ? '' : 'line-clamp-2'}">${escapeHtml(n.text)}</p>
+        </div>`;
+    }
+
+    // 창이 계속 길어지지 않게 3개 높이만 보여주고 안에서 스크롤
     function notesHtml(bookId) {
       const notes = state.notes.filter(n => n.bookId === bookId);
       if (!notes.length) return '';
       return `<div class="space-y-2">
-        <p class="text-xs font-bold text-ink">내 퀵노트 ${notes.length}개</p>
-        ${notes.map(n => `
-          <div class="bg-bg rounded-2xl p-3.5 space-y-1">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] text-muted">${escapeHtml(n.date || '')}</span>
-              <button type="button" onclick="deleteNote('${n.id}', '${bookId}')" class="text-[11px] text-muted px-1" aria-label="메모 삭제">✕</button>
-            </div>
-            <p class="font-batang text-xs text-ink leading-relaxed whitespace-pre-line">${escapeHtml(n.text)}</p>
-          </div>`).join('')}
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-bold text-ink">내 퀵노트 ${notes.length}개</p>
+          <button type="button" onclick="openNotesModal('${bookId}')" class="text-[11px] font-semibold text-forest">전체 보기 →</button>
+        </div>
+        <div class="space-y-2 overflow-y-auto" style="max-height:262px">${notes.map(n => noteCard(n, bookId, false)).join('')}</div>
       </div>`;
+    }
+
+    function openNotesModal(bookId) {
+      let modal = document.getElementById('notes-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'notes-modal';
+        modal.className = 'modal-backdrop fixed inset-0 bg-black/45 items-end sm:items-center justify-center p-0 sm:p-4';
+        modal.style.zIndex = '55';
+        modal.onclick = e => { if (e.target === modal) closeModal('notes-modal'); };
+        document.body.appendChild(modal);
+      }
+      modal.dataset.book = bookId;
+      renderNotesModal();
+      openModal('notes-modal');
+    }
+
+    function renderNotesModal() {
+      const modal = document.getElementById('notes-modal');
+      if (!modal) return;
+      const bookId = modal.dataset.book;
+      const book = state.books.find(b => b.id === bookId);
+      const notes = state.notes.filter(n => n.bookId === bookId);
+      if (!book || !notes.length) { closeModal('notes-modal'); return; }
+      modal.innerHTML = `
+        <div class="bg-surface w-full max-w-[440px] h-[88vh] rounded-t-[28px] sm:rounded-[28px] overflow-hidden shadow-2xl flex flex-col">
+          <div class="px-6 py-4 flex items-center justify-between gap-3 bg-bg/70 shrink-0">
+            <h2 class="font-serif font-bold text-base text-ink truncate">${escapeHtml(book.title)} · 퀵노트 ${notes.length}개</h2>
+            <button type="button" onclick="closeModal('notes-modal')" class="p-1.5 text-muted rounded-full">✕</button>
+          </div>
+          <div class="p-5 overflow-y-auto space-y-2.5 flex-1">${notes.map(n => noteCard(n, bookId, true)).join('')}</div>
+        </div>`;
+    }
+
+    function refreshNotes(bookId) {
+      const box = document.getElementById('book-notes');
+      if (box) box.innerHTML = notesHtml(bookId);
+      if (document.getElementById('notes-modal')?.classList.contains('is-open')) renderNotesModal();
+    }
+
+    function editNote(noteId, button) {
+      const note = state.notes.find(n => n.id === noteId);
+      const card = button.closest('[data-note]');
+      if (!note || !card) return;
+      card.innerHTML = `
+        <textarea rows="4" class="w-full bg-surface rounded-xl p-3 text-xs font-batang resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(note.text)}</textarea>
+        <div class="flex gap-2">
+          <button type="button" onclick="refreshNotes('${note.bookId}')" class="flex-1 bg-surface text-muted font-bold py-2 rounded-xl text-xs">취소</button>
+          <button type="button" onclick="saveNote('${noteId}', this)" class="flex-1 bg-forest text-white font-bold py-2 rounded-xl text-xs">저장</button>
+        </div>`;
+      card.querySelector('textarea').focus();
+      card.scrollIntoView({ block: 'nearest' });
+    }
+
+    function saveNote(noteId, button) {
+      const note = state.notes.find(n => n.id === noteId);
+      const text = (button.closest('[data-note]')?.querySelector('textarea')?.value || '').trim();
+      if (!note) return;
+      if (!text) { showToast('내용을 입력해주세요.'); return; }
+      note.text = text;
+      saveState();
+      refreshNotes(note.bookId);
+      showToast('메모를 수정했습니다.');
     }
 
     function toggleNoteForm() {
@@ -2000,7 +2315,8 @@
       saveState();
       input.value = '';
       document.getElementById('note-form').classList.add('hidden');
-      document.getElementById('book-notes').innerHTML = notesHtml(bookId);
+      refreshNotes(bookId);
+      if (activeTab === 'home') renderCurrentView();
       showToast('메모를 저장했습니다.');
     }
 
@@ -2008,7 +2324,7 @@
       if (!confirm('이 메모를 지울까요?')) return;
       state.notes = state.notes.filter(n => n.id !== noteId);
       saveState();
-      document.getElementById('book-notes').innerHTML = notesHtml(bookId);
+      refreshNotes(bookId);
     }
 
     // ── 통계: 앱에 저장된 기록만 사용 ──
