@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>북로그 (Booklog)</title>
+  <title>부욱</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -252,20 +252,19 @@
   <div id="app" class="app-shell">
     <!-- 상단 헤더 -->
     <header class="sticky top-0 z-30 bg-bg/90 backdrop-blur-md px-5 py-3.5 flex items-center justify-between">
-      <button type="button" onclick="switchTab('home')" class="flex items-center gap-2.5 text-left">
+      <button type="button" id="app-logo" class="flex items-center gap-2.5 text-left select-none" style="-webkit-touch-callout:none; -webkit-user-select:none;">
         <div class="w-9 h-9 rounded-2xl bg-forest text-white flex items-center justify-center shadow-card">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
           </svg>
         </div>
         <div>
-          <h1 class="font-serif font-bold text-[17px] leading-tight text-ink">북로그</h1>
+          <h1 class="font-serif font-bold text-[17px] leading-tight text-ink">부욱</h1>
           <p class="text-[11px] text-muted">나만의 독서 기록 공간</p>
         </div>
       </button>
     </header>
 
-    <input type="file" id="backup-input" accept=".json,application/json" class="sr-only" onchange="importBackup(event)" />
     <input type="file" id="banner-photo-input" accept="image/*" class="sr-only" onchange="handleBannerPhotoChange(event)" />
 
     <div id="reminder-banner" class="hidden mx-5 mt-1 mb-2 bg-amber-50 border border-amber-200/90 rounded-2xl px-4 py-3 items-center justify-between gap-3">
@@ -516,7 +515,6 @@
     let deskListMode = false;
     let statsPeriod = 'month';
     let currentQuote = null;
-    let quotesFetching = false;
     let addDestination = 'reading';
     let manualDestination = 'reading';
     let topZIndex = 30;
@@ -549,12 +547,142 @@
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        scheduleSync();
         return true;
       } catch (err) {
         console.error('State save failed:', err);
         return false;
       }
     }
+
+    // ── 자동 저장 (Cloudflare 워커 KV) ──
+    const SYNC_KEY = 'booklog_sync'; // { pass, rev, hash }
+    let syncTimer = null, syncBusy = false, syncAgain = false;
+
+    function getSync() {
+      try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (e) { return null; }
+    }
+    function setSync(v) {
+      if (v) localStorage.setItem(SYNC_KEY, JSON.stringify(v));
+      else localStorage.removeItem(SYNC_KEY);
+    }
+    // 명언 대기줄은 기기마다 따로 두고 나머지만 저장
+    function syncSnapshot() {
+      const { quoteQueue, quoteSeen, ...rest } = state;
+      return JSON.stringify(rest);
+    }
+    function hashText(s) {
+      let n = 5381;
+      for (let i = 0; i < s.length; i++) n = ((n * 33) ^ s.charCodeAt(i)) >>> 0;
+      return n + ':' + s.length;
+    }
+    function scheduleSync() {
+      if (!getSync()) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(runSync, 2000);
+    }
+    // 평소 저장은 조용히, 켠 직후와 실패했을 때만 알림
+    let syncAnnounce = false, syncMessage = '';
+    function setSyncMessage(msg) {
+      if (syncAnnounce || (/실패|달라요/.test(msg) && msg !== syncMessage)) showToast(msg);
+      syncAnnounce = false;
+      syncMessage = msg;
+    }
+
+    function syncRequest(cfg, options = {}) {
+      return fetch(`${WORKER_URL}/sync`, {
+        ...options,
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'X-App-Pass': encodeURIComponent(cfg.pass) }
+      });
+    }
+
+    function applyRemote(cfg, remote) {
+      const previous = state;
+      state = { ...getDefaultState(), ...remote.state, quoteQueue: previous.quoteQueue, quoteSeen: previous.quoteSeen };
+      setSync({ ...cfg, rev: remote.rev, hash: hashText(syncSnapshot()) });
+      if (!saveState()) { state = previous; setSync(cfg); throw new Error('저장 공간 부족'); }
+      renderCurrentView();
+    }
+
+    async function runSync() {
+      let cfg = getSync();
+      if (!cfg) return;
+      if (syncBusy) { syncAgain = true; return; }
+      syncBusy = true;
+      try {
+        const res = await syncRequest(cfg);
+        if (res.status === 401) { setSync(null); setSyncMessage('비밀번호가 달라요. 다시 켜주세요.'); return; }
+        if (!res.ok) throw new Error('불러오기 실패 ' + res.status);
+        const remote = await res.json();
+        cfg = getSync();
+        if (!cfg) return;
+        const changed = hashText(syncSnapshot()) !== cfg.hash; // 마지막 저장 뒤 이 기기에서 바뀐 게 있는지
+
+        if (remote.state && remote.rev !== cfg.rev) {
+          if (document.hidden && (!cfg.rev || changed)) return; // 화면이 안 보일 때는 묻지도 덮어쓰지도 않음
+          const count = (remote.state.books || []).length;
+          if (!cfg.rev) { // 이 기기에서 처음 연결
+            if (confirm(`저장된 기록(책 ${count}권)이 있어요. 이 기기로 불러올까요?`)) { applyRemote(cfg, remote); setSyncMessage('불러왔어요.'); return; }
+            if (!confirm(`저장된 기록을 지우고 이 기기 기록(책 ${state.books.length}권)으로 덮어쓸까요?`)) { setSync(null); setSyncMessage('자동 저장을 켜지 않았어요.'); renderCurrentView(); return; }
+          } else if (!changed || confirm(`다른 기기에서 바뀐 기록(책 ${count}권)이 있어요.\n\n확인: 다른 기기 기록 불러오기 (이 기기의 새 변경은 사라져요)\n취소: 이 기기 기록으로 덮어쓰기`)) {
+            applyRemote(cfg, remote); setSyncMessage('최신 기록을 불러왔어요.'); return;
+          }
+        } else if (remote.state && !changed) {
+          setSyncMessage('자동 저장 켜짐 · 최신 상태'); return;
+        }
+
+        const body = syncSnapshot();
+        const put = await syncRequest(cfg, { method: 'PUT', body: JSON.stringify({ baseRev: remote.rev || null, state: JSON.parse(body) }) });
+        if (put.status === 409) { syncAgain = true; return; }
+        if (!put.ok) throw new Error('저장 실패 ' + put.status);
+        const { rev } = await put.json();
+        if (getSync()) setSync({ pass: cfg.pass, rev, hash: hashText(body) });
+        setSyncMessage('자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
+      } catch (err) {
+        console.error(err);
+        setSyncMessage('자동 저장 연결 실패. 기록은 이 기기에 남아 있어요.');
+      } finally {
+        syncBusy = false;
+        if (syncAgain) { syncAgain = false; scheduleSync(); }
+      }
+    }
+
+    // 왼쪽 위 '부욱'를 2초 꾹 누르면 켜고 끔
+    function toggleSync() {
+      if (getSync()) {
+        if (!confirm('이 기기의 자동 저장을 끌까요?')) return;
+        setSync(null);
+        showToast('자동 저장을 껐어요.');
+      } else {
+        const pass = (prompt('자동 저장 비밀번호를 입력하세요.') || '').trim();
+        if (!pass) return;
+        setSync({ pass, rev: null, hash: '' });
+        syncAnnounce = true;
+        runSync();
+      }
+    }
+
+    function bindLogoHold() {
+      const logo = document.getElementById('app-logo');
+      if (!logo) return;
+      let timer = null, held = false;
+      const cancel = () => clearTimeout(timer);
+      logo.addEventListener('pointerdown', () => {
+        held = false;
+        cancel();
+        timer = setTimeout(() => { held = true; toggleSync(); }, 2000);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => logo.addEventListener(t, cancel));
+      logo.addEventListener('contextmenu', e => e.preventDefault());
+      logo.addEventListener('click', () => {
+        if (held) { held = false; return; }
+        switchTab('home');
+      });
+    }
+
+    // 앱을 다시 보거나 나갈 때 맞춰 보기
+    document.addEventListener('visibilitychange', () => { clearTimeout(syncTimer); runSync(); });
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -810,7 +938,6 @@
       if (activeTab === 'home') {
         main.innerHTML = renderHomeView();
         bindBannerInteractions();
-        refillQuotes();
       } else if (activeTab === 'library') {
         main.innerHTML = renderLibraryView();
         if (librarySubTab === 'desk' && !deskListMode) initDeskDrag();
@@ -834,42 +961,42 @@
       { text: '남자는 모름지기 다섯 수레의 책을 읽어야 한다.', by: '두보' },
       { text: '책을 백 번 읽으면 뜻이 저절로 드러난다.', by: '동우 『삼국지』' },
       { text: '독서할 때는 마음과 눈과 입이 모두 책에 가 있어야 한다.', by: '주희' },
+      { text: '오늘날의 진정한 대학은 책을 모아 놓은 곳이다.', by: '토머스 칼라일' },
+      { text: '좋은 책은 뛰어난 정신의 귀중한 생명의 피다.', by: '존 밀턴' },
+      { text: '책은 결코 죽은 물건이 아니다.', by: '존 밀턴' },
+      { text: '독서란 자기 머리가 아니라 남의 머리로 생각하는 것이다.', by: '쇼펜하우어' },
+      { text: '책을 사면서 읽을 시간까지 살 수 있다면 좋을 것이다.', by: '쇼펜하우어' },
+      { text: '창조적인 글쓰기가 있듯 창조적인 읽기도 있다.', by: '랠프 월도 에머슨' },
+      { text: '가장 좋은 책부터 읽어라. 그러지 않으면 읽을 기회를 영영 놓칠지 모른다.', by: '헨리 데이비드 소로' },
+      { text: '책은 쓰일 때처럼 신중하고 조심스럽게 읽어야 한다.', by: '헨리 데이비드 소로' },
+      { text: '책에는 한때를 위한 책과 모든 때를 위한 책이 있다.', by: '존 러스킨' },
+      { text: '마음이 끌리는 대로 읽어라. 의무로 읽은 것은 별로 남지 않는다.', by: '새뮤얼 존슨' },
+      { text: '독서는 지식의 재료를 줄 뿐, 그것을 내 것으로 만드는 것은 사색이다.', by: '존 로크' },
+      { text: '옛 책은 백 번을 읽어도 싫지 않다.', by: '소동파' },
+      { text: '책을 읽다 마음에 맞는 뜻을 만나면 기뻐서 밥 먹는 것도 잊었다.', by: '도연명' },
+      { text: '만 권의 책을 읽고 나니 붓을 들면 신이 돕는 듯하다.', by: '두보' },
+      { text: '책이 너무 많으면 정신이 산만해진다.', by: '세네카' },
+      { text: '많은 것을 읽기보다 깊이 읽어라.', by: '소 플리니우스' },
+      { text: '아무리 나쁜 책이라도 어딘가 쓸모 있는 구석은 있다.', by: '대 플리니우스' },
+      { text: '글공부는 젊은이를 길러 주고 노인을 즐겁게 한다.', by: '키케로' },
+      { text: '결국 독서만 한 즐거움은 없어!', by: '제인 오스틴 『오만과 편견』' },
+      { text: '배우기만 하고 생각하지 않으면 얻는 것이 없다.', by: '공자 『논어』' },
     ];
 
-    // 제미나이가 준 새 명언(state.quoteQueue)을 먼저 쓰고, 없으면 위의 기본 명언 사용
+    // 30개를 섞어서 한 바퀴 다 보기 전에는 같은 문장이 안 나오게 함
     function pickQuote() {
-      const next = (state.quoteQueue || []).shift();
-      if (next) {
-        state.quoteSeen = [...(state.quoteSeen || []), next.text].slice(-300);
-        saveState();
-        return next;
+      let deck = [];
+      try { deck = JSON.parse(localStorage.getItem('booklog_quote_deck')) || []; } catch (e) {}
+      if (!deck.length) {
+        deck = READING_QUOTES.map((_, i) => i).filter(i => READING_QUOTES[i] !== currentQuote);
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
       }
-      const list = READING_QUOTES.filter(q => !currentQuote || q.text !== currentQuote.text);
-      return list[Math.floor(Math.random() * list.length)];
-    }
-
-    // 남은 새 명언이 5개 아래면 한 번에 20개를 받아 둠 (한도 절약)
-    async function refillQuotes() {
-      if (quotesFetching || (state.quoteQueue || []).length >= 5) return;
-      quotesFetching = true;
-      try {
-        const res = await fetch(`${WORKER_URL}/reading-quotes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ avoid: (state.quoteSeen || []).slice(-100) })
-        });
-        if (res.status === 429) { showToast('제미나이 무료 사용 한도를 다 썼어요. 기본 명언을 보여드릴게요.'); return; }
-        const data = await res.json();
-        if (!res.ok || !Array.isArray(data.quotes)) return; // 앱을 다시 열면 재시도
-        const known = new Set([...(state.quoteSeen || []), ...(state.quoteQueue || []).map(q => q.text), ...READING_QUOTES.map(q => q.text)]);
-        const fresh = data.quotes.filter(q => !known.has(q.text));
-        if (!fresh.length) return;
-        state.quoteQueue = [...(state.quoteQueue || []), ...fresh];
-        saveState();
-        quotesFetching = false;
-      } catch (err) {
-        console.error(err);
-      }
+      const quote = READING_QUOTES[deck.pop()] || READING_QUOTES[0];
+      try { localStorage.setItem('booklog_quote_deck', JSON.stringify(deck)); } catch (e) {}
+      return quote;
     }
 
     function renderHomeView() {
@@ -887,10 +1014,10 @@
           <section id="home-quote-banner" class="cover-banner p-6 text-white flex flex-col justify-end">
             ${hasCustomBg ? `<div class="cover-photo" style="background-image:url('${escapeHtml(state.coverCustomUrl)}');"></div>` : ''}
             <div class="cover-scrim"></div>
+            <label for="banner-photo-input" onclick="event.stopPropagation()" ontouchstart="event.stopPropagation()" onmousedown="event.stopPropagation()" class="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/35 flex items-center justify-center text-base cursor-pointer" aria-label="배경 사진 바꾸기">📷</label>
             <div class="relative z-10 py-2">
               <p class="font-batang text-[17.5px] leading-[1.7] text-white break-keep drop-shadow-sm">“${escapeHtml(q.text)}”</p>
               <p class="text-[12px] text-white/85 mt-3 font-medium">— ${escapeHtml(q.by)}</p>
-              ${q.ai ? '<p class="text-[10px] text-white/55 mt-1">AI가 고른 문장 · 원문과 다를 수 있어요</p>' : ''}
             </div>
           </section>
 
@@ -923,81 +1050,33 @@
               `).join('')}
             </div>
           </section>
-
-          <section class="bg-surface rounded-2xl p-4 shadow-card space-y-2.5">
-            <p class="text-xs font-bold text-ink">내 기록 백업</p>
-            <p class="text-[11px] text-muted">앱을 업데이트하기 전에 저장해 두면, 기록이 사라져도 되살릴 수 있어요.</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="exportBackup()" class="bg-forest text-white text-xs font-bold py-3 rounded-2xl">백업 저장</button>
-              <label for="backup-input" class="bg-forestLight text-forest text-xs font-bold py-3 rounded-2xl text-center cursor-pointer">백업 불러오기</label>
-            </div>
-          </section>
         </div>
       `;
     }
 
-    async function exportBackup() {
-      const name = `booklog-backup-${daysAgoISO(0).slice(0, 10)}.json`;
-      const file = new File([JSON.stringify(state)], name, { type: 'application/json' });
-      // 폰에서는 공유 창(파일에 저장, 카톡 보내기 등)을 사용
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file] }); return; }
-        catch (err) { if (err.name === 'AbortError') return; }
-      }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(file);
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    // 화면이 다시 그려져도 남아 있도록 body에 따로 띄움. '취소'나 사진을 고르기 전까지 안 닫힘
+    function openPhotoSheet() {
+      if (document.getElementById('photo-sheet')) return;
+      const sheet = document.createElement('div');
+      sheet.id = 'photo-sheet';
+      sheet.className = 'fixed inset-0 z-[55] flex flex-col justify-end items-center gap-2 bg-black/50 p-4 pb-10';
+      sheet.style.pointerEvents = 'none';
+      sheet.innerHTML = `
+        <label for="banner-photo-input" class="w-full max-w-[408px] bg-white text-ink text-sm font-bold py-4 rounded-2xl text-center cursor-pointer">📷 사진첩에서 고르기</label>
+        <button type="button" onclick="closePhotoSheet()" class="w-full max-w-[408px] bg-white text-muted text-sm py-4 rounded-2xl">취소</button>`;
+      document.body.appendChild(sheet);
+      // 손 떼는 동작이 버튼을 바로 누르지 않도록 잠깐 뒤에 활성화
+      setTimeout(() => { sheet.style.pointerEvents = 'auto'; }, 350);
     }
 
-    async function importBackup(e) {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      try {
-        const data = JSON.parse(await f.text());
-        if (!data || !Array.isArray(data.books) || !Array.isArray(data.notes)) throw new Error('형식 오류');
-        if (!confirm(`지금 기록을 백업(책 ${data.books.length}권)으로 바꿀까요?`)) return;
-        const previous = state;
-        state = { ...getDefaultState(), ...data };
-        if (!saveState()) { state = previous; showToast('저장 공간이 부족해요.'); return; }
-        currentQuote = null;
-        renderCurrentView();
-        showToast('백업을 불러왔어요.');
-      } catch (err) {
-        console.error(err);
-        showToast('북로그 백업 파일이 아니에요.');
-      } finally {
-        e.target.value = '';
-      }
+    function closePhotoSheet() {
+      document.getElementById('photo-sheet')?.remove();
     }
 
     function bindBannerInteractions() {
       const banner = document.getElementById('home-quote-banner');
       const fileInput = document.getElementById('banner-photo-input');
       if (!banner) return;
-
-      // 폰은 코드로 사진첩을 여는 걸 막을 수 있어서, 꾹 누르면 버튼을 띄우고 그 버튼으로 열기
-      const showMenu = () => {
-        if (banner.querySelector('#banner-menu')) return;
-        const menu = document.createElement('div');
-        menu.id = 'banner-menu';
-        menu.className = 'absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/60';
-        menu.style.pointerEvents = 'none';
-        menu.innerHTML = `
-          <label for="banner-photo-input" class="bg-white text-ink text-sm font-bold px-6 py-3 rounded-full cursor-pointer">📷 사진첩에서 고르기</label>
-          <button type="button" class="text-white text-xs underline px-4 py-2">취소</button>`;
-        ['click', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach(type => menu.addEventListener(type, e => e.stopPropagation()));
-        menu.querySelector('button').addEventListener('click', () => { menu.remove(); bannerLongPressTriggered = false; });
-        banner.appendChild(menu);
-      };
-      // 손을 뗀 뒤에 버튼을 눌릴 수 있게 함 (떼는 동작이 바로 눌리지 않도록)
-      const armMenu = () => setTimeout(() => {
-        const menu = banner.querySelector('#banner-menu');
-        if (menu) menu.style.pointerEvents = 'auto';
-      }, 300);
 
       const beginHold = (x, y) => {
         bannerStartX = x;
@@ -1007,7 +1086,7 @@
         bannerLongPressTimer = setTimeout(() => {
           bannerLongPressTriggered = true;
           if (navigator.vibrate) navigator.vibrate(30);
-          showMenu();
+          showToast('손을 떼면 사진 선택이 떠요.');
         }, 500);
       };
 
@@ -1020,7 +1099,7 @@
         cancelHold();
         if (!bannerLongPressTriggered) return;
         if (e.cancelable) e.preventDefault();
-        armMenu();
+        openPhotoSheet();
       };
 
       banner.addEventListener('touchstart', e => {
@@ -1039,7 +1118,7 @@
       banner.addEventListener('mouseleave', cancelHold);
       banner.addEventListener('contextmenu', e => {
         e.preventDefault();
-        if (e.button === 2) { cancelHold(); bannerLongPressTriggered = true; showMenu(); armMenu(); } // PC 우클릭
+        if (e.button === 2) { cancelHold(); openPhotoSheet(); } // PC 우클릭
       });
       banner.addEventListener('click', () => {
         if (bannerLongPressTriggered) return;
@@ -1050,6 +1129,7 @@
     function handleBannerPhotoChange(e) {
       const f = e.target && e.target.files && e.target.files[0];
       if (!f) return;
+      closePhotoSheet();
       const url = URL.createObjectURL(f);
       const img = new Image();
       img.onload = () => {
@@ -1115,7 +1195,7 @@
                 <div class="shadow-card rounded-r-md overflow-hidden shrink-0">${renderCoverCard(b, 'w-14')}</div>
                 <div class="min-w-0 flex-1 space-y-1">
                   <p class="font-serif font-bold text-sm text-ink truncate">${escapeHtml(b.title)}</p>
-                  <p class="text-xs text-muted">${escapeHtml(b.author)} · ${b.currentChapter || 1}장 · ${getProgress(b)}%</p>
+                  <p class="text-xs text-muted">${escapeHtml(b.author)} · ${getProgress(b)}%</p>
                   <p class="text-[11px] text-ink/75 line-clamp-1">${escapeHtml(b.summary || '')}</p>
                 </div>
               </button>
@@ -1129,7 +1209,7 @@
           <div class="flex items-center justify-between px-1">
             <div>
               <h2 class="font-serif text-base font-bold text-ink">내 책상</h2>
-              <p class="text-[11px] text-muted">드래그로 위치를 옮기고, 탭해서 챕터 요약·복기를 보세요</p>
+              <p class="text-[11px] text-muted">드래그로 위치를 옮기고, 탭해서 진도를 기록하세요</p>
             </div>
             <div class="flex gap-1.5">
               <button type="button" onclick="arrangeDeskBooks()" class="text-[11px] font-bold bg-surface text-ink px-3 py-1.5 rounded-full shadow-card">정돈</button>
@@ -1352,7 +1432,7 @@
           <div class="space-y-3">
             <div class="flex items-end justify-between px-1">
               <div>
-                <h2 class="font-serif text-lg font-bold text-ink">완독 책장 · ${doneBooks.length}권</h2>
+                <h2 class="font-serif text-lg font-bold text-ink">내 책장 · ${doneBooks.length}권</h2>
                 <p class="text-[11px] text-muted">밀면 표지가 보이고, 톡 누르면 독후감이 열려요</p>
               </div>
               <button type="button" onclick="shelfListMode=true; renderCurrentView();" class="text-[11px] font-bold bg-surface text-muted px-3 py-1.5 rounded-full shadow-card">목록</button>
@@ -1365,7 +1445,7 @@
         <div class="space-y-3">
           <div class="flex items-end justify-between px-1">
             <div>
-              <h2 class="font-serif text-lg font-bold text-ink">완독 책장</h2>
+              <h2 class="font-serif text-lg font-bold text-ink">다 읽은 책 · 책장</h2>
               <p class="text-[11px] text-muted">카드를 눌러 전체 복기형 독후감과 감상평을 확인하세요</p>
             </div>
             <button type="button" onclick="shelfListMode=false; renderCurrentView();" class="text-xs font-bold text-forest bg-forestLight px-3 py-1.5 rounded-full shrink-0">책장 보기</button>
@@ -1462,19 +1542,6 @@
       showToast(`《${book.title}》을(를) 책상으로 옮겼습니다.`);
     }
 
-    function getPreviousChaptersSummary(book) {
-      const cur = Number(book.currentChapter) || 1;
-      const prevList = (book.chapters || []).filter(c => Number(c.chapter) < cur);
-      if (prevList.length === 0) return '1장을 읽고 있거나 이전 챕터 요약이 아직 없습니다.';
-      return prevList.map(c => `• ${c.title || c.chapter + '장'}: ${c.summary}`).join('\n');
-    }
-
-    function getCurrentChapterSummary(book) {
-      const cur = Number(book.currentChapter) || 1;
-      const found = (book.chapters || []).find(c => Number(c.chapter) === cur);
-      return (found && found.summary) || book.summary || '';
-    }
-
     function openDeskBookModal(bookId) {
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
@@ -1495,74 +1562,48 @@
                 <div class="h-full bg-forest rounded-full" style="width:${getProgress(book)}%"></div>
               </div>
               <div class="flex items-center gap-2 pt-1">
-                <label class="text-[11px] text-muted">챕터</label>
-                <input type="number" id="modal-chapter-num" value="${curChap}" min="1" max="100" class="w-14 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-forest outline-none" />
-                <label class="text-[11px] text-muted">쪽수</label>
-                <input type="number" id="modal-page-num" value="${book.currentPage || 0}" min="0" max="${book.pages || 2000}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
-                <span class="text-[10px] text-muted">/ ${book.pages}p</span>
+                <select id="modal-unit" onchange="changeProgressUnit('${book.id}', this.value)" class="bg-bg rounded-lg px-1 py-1 text-[11px] text-muted outline-none">
+                  <option value="page" ${book.progressUnit === 'percent' ? '' : 'selected'}>쪽수</option>
+                  <option value="percent" ${book.progressUnit === 'percent' ? 'selected' : ''}>% (전자책)</option>
+                </select>
+                <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit === 'percent' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit === 'percent' ? 100 : (book.pages || 2000)}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
+                <span id="modal-unit-total" class="text-[10px] text-muted">${book.progressUnit === 'percent' ? '%' : '/ ' + book.pages + 'p'}</span>
               </div>
             </div>
           </div>
-          <div class="bg-bg rounded-2xl p-4 space-y-1.5">
-            <p class="text-xs font-bold text-muted">이전 챕터 누적 요약 (1~${Math.max(1, curChap - 1)}장)</p>
-            <p class="text-xs font-batang text-ink/85 whitespace-pre-line leading-relaxed">${escapeHtml(getPreviousChaptersSummary(book))}</p>
-          </div>
-          <div class="bg-oakLight/70 rounded-2xl p-4 space-y-2">
-            <p class="text-xs font-bold text-oak">현재 ${curChap}장 요약</p>
-            <textarea id="modal-chapter-summary" rows="3" class="w-full bg-surface rounded-xl p-3 text-xs font-batang leading-relaxed resize-none outline-none">${escapeHtml(getCurrentChapterSummary(book))}</textarea>
-            <button type="button" onclick="saveChapterProgress('${book.id}')" class="w-full bg-forest text-white font-bold py-2.5 rounded-xl text-xs">챕터 요약 및 쪽수 저장</button>
-          </div>
+          <button type="button" onclick="saveProgress('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-xl text-xs">진도 저장</button>
           <button type="button" onclick="completeBookWithDraft('${book.id}')" class="w-full bg-forestLight text-forest font-bold py-3 rounded-xl text-xs active:scale-[0.98] transition">🎉 완독했어요! 책장에 꽂기</button>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="generateChapterRecap('${book.id}')" class="bg-surface border border-forest/25 text-forest font-bold py-2.5 rounded-xl text-xs active:scale-[0.98] transition">🧭 챕터 복기 생성</button>
-            <button type="button" onclick="deleteBookById('${book.id}')" class="bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-xl text-xs active:scale-[0.98] transition">책 삭제</button>
-          </div>
-          <div id="chapter-recap-box" class="hidden bg-forestLight/60 rounded-2xl p-3.5 text-xs font-batang text-ink whitespace-pre-line leading-relaxed"></div>
+          <button type="button" onclick="deleteBookById('${book.id}')" class="w-full bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-xl text-xs active:scale-[0.98] transition">책 삭제</button>
         </div>
       `;
       openModal('detail-modal');
     }
 
-    async function generateChapterRecap(bookId) {
-      const book = state.books.find(b => b.id === bookId);
-      const box = document.getElementById('chapter-recap-box');
-      if (!book || !box) return;
-      box.classList.remove('hidden');
-      box.textContent = '챕터 복기 노트를 만드는 중입니다...';
-
-      const curChap = Number(document.getElementById('modal-chapter-num')?.value || book.currentChapter) || 1;
-      const prevChapters = (book.chapters || []).filter(c => Number(c.chapter) <= curChap);
-      const memos = state.notes.filter(n => n.bookId === book.id).map(n => n.text);
-
-      try {
-        const res = await fetch(`${WORKER_URL}/chapter-recap`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ book, chapter: curChap, prevChapters, memos })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.recap) throw new Error(data.error || '복기 실패');
-        box.textContent = data.recap.trim();
-      } catch (err) {
-        console.error(err);
-        box.textContent = `${getPreviousChaptersSummary(book)}\n\n• 다음 포인트: ${curChap}장의 핵심 주장이 이전 기록과 어떻게 이어지는지 확인해 보세요.`;
-      }
-    }
-
-    function saveChapterProgress(bookId) {
+    function changeProgressUnit(bookId, unit) {
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
-      const chap = Math.max(1, Number(document.getElementById('modal-chapter-num')?.value) || 1);
-      const page = Math.max(0, Math.min(Number(book.pages) || 9999, Number(document.getElementById('modal-page-num')?.value) || 0));
-      const summary = (document.getElementById('modal-chapter-summary')?.value || '').trim();
-      book.currentChapter = chap; book.currentPage = page; book.lastReadDate = daysAgoISO(0);
-      if (!Array.isArray(book.chapters)) book.chapters = [];
-      const existing = book.chapters.find(c => Number(c.chapter) === chap);
-      if (existing) existing.summary = summary;
-      else book.chapters.push({ chapter: chap, title: `${chap}장`, summary });
-      book.summary = summary || book.summary;
+      book.progressUnit = unit;
+      saveState();
+      const percent = unit === 'percent';
+      const input = document.getElementById('modal-page-num');
+      input.value = percent ? getProgress(book) : (book.currentPage || 0);
+      input.max = percent ? 100 : (book.pages || 2000);
+      document.getElementById('modal-unit-total').textContent = percent ? '%' : `/ ${book.pages}p`;
+    }
+
+    function saveProgress(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      const entered = Math.max(0, Number(document.getElementById('modal-page-num')?.value) || 0);
+      const total = Number(book.pages) || 300;
+      let page = Math.min(total, Math.round(entered));
+      if (book.progressUnit === 'percent') {
+        // 값을 안 바꿨으면 그대로 두고, 바꿨으면 종이책 쪽수로 환산
+        page = entered === getProgress(book) ? (Number(book.currentPage) || 0) : Math.round(total * Math.min(100, entered) / 100);
+      }
+      book.currentPage = page; book.lastReadDate = daysAgoISO(0);
       saveState(); closeModal('detail-modal'); renderCurrentView();
-      showToast(`${chap}장 요약과 진행도를 저장했습니다.`);
+      showToast('진도를 저장했습니다.');
     }
 
 
@@ -1638,7 +1679,7 @@
             <textarea id="review-comment-input" rows="4" placeholder="이 책을 읽고 느낀 점이나 오래 기억하고 싶은 생각을 적어주세요." class="w-full bg-bg rounded-2xl p-3.5 text-xs font-batang leading-relaxed resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(book.userReview || '')}</textarea>
           </div>
 
-          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">최종 독후감 저장</button>
+          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">초안 + 감상평 엮어서 최종 독후감 저장</button>
           <div id="final-review-box" class="bg-forestLight/55 border border-forest/20 rounded-2xl p-4 space-y-2 ${book.finalReview ? '' : 'hidden'}">
             <div class="flex items-center justify-between">
               <p class="text-[11px] font-bold text-forest">최종 독후감 (초안 + 감상평)</p>
@@ -2081,6 +2122,8 @@
       try {
         loadState();
         renderCurrentView();
+        bindLogoHold();
+        runSync();
       } catch (e) {
         console.error(e);
         state = getDefaultState();
