@@ -157,7 +157,7 @@
     }
 
     .spine-drawn.with-cover { background-size: cover !important; background-position: center !important; color: #fff !important; }
-    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 8px 2px; border-radius: 3px; max-height: 100%; overflow: hidden; }
+    .spine-drawn.with-cover b { background: rgba(0,0,0,0.62); padding: 6px 1px; border-radius: 3px; max-height: 100%; overflow: hidden; }
 
     /* 커버 플로우 미리보기 */
     .bookshelf { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -837,6 +837,18 @@
       });
     }
 
+    // 이미 등록한 책 찾기: 예스24 번호가 같거나, 제목(띄어쓰기·[리커버] 표시 무시)과 저자가 같으면 같은 책
+    function findSameBook(item) {
+      const clean = s => String(s || '').replace(/^\s*\[[^\]]*\]/, '').replace(/\s+/g, '').toLowerCase();
+      return state.books.find(b => (item.itemId && String(b.itemId) === String(item.itemId))
+        || (clean(b.title) === clean(item.title) && clean(b.author) === clean(item.author)));
+    }
+
+    function warnSameBook(book) {
+      const place = book.status === 'done' ? '책장' : (book.status === 'want' ? '서점' : '읽는 중');
+      showToast(`이미 '${place}'에 있는 책이에요.`);
+    }
+
     function saveManualBook() {
       const title = (document.getElementById('manual-title-input')?.value || '').trim();
       const author = (document.getElementById('manual-author-input')?.value || '').trim() || '저자 미상';
@@ -845,6 +857,8 @@
         showToast('책 제목을 입력해주세요.');
         return;
       }
+      const same = findSameBook({ title, author });
+      if (same) { warnSameBook(same); return; }
       const palette = pickPaletteForTitle(title);
       const status = manualDestination;
       topZIndex += 1;
@@ -1331,14 +1345,14 @@
       // 예스24의 실제 크기(mm): 가장 긴 값이 책 높이, 가장 짧은 값이 두께
       const dims = (book.size || []).slice().sort((a, b) => b - a);
       const height = dims.length >= 2 ? Math.round(Math.min(184, Math.max(120, dims[0] * 0.78))) : 160;
-      const thick = dims.length === 3 && dims[2] < 80 ? dims[2] * 1.6 : pages / 12; // 두께 정보가 없으면 쪽수 비례
-      const width = Math.round(Math.min(80, Math.max(18, thick)));
+      const thick = dims.length === 3 && dims[2] < 80 ? dims[2] : pages / 18; // 두께 정보가 없으면 쪽수 비례
+      const width = Math.round(Math.min(34, Math.max(15, thick)));
       const id = book.itemId || ((book.coverUrl || '').match(/goods\/(\d+)/i) || [])[1];
       const cover = String(book.coverUrl || '').replace(/['"()\\\s]/g, c => encodeURIComponent(c));
       const bg = cover
         ? `background-image:linear-gradient(90deg, rgba(0,0,0,0.3), rgba(255,255,255,0.12) 30%, rgba(0,0,0,0.3)), url('${escapeHtml(cover)}');`
         : `background:${book.coverBg || palette.coverBg}; color:${book.coverText || palette.coverText};`;
-      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(17, Math.round(width * 0.55))}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
+      const drawn = `<span class="spine-drawn ${cover ? 'with-cover' : ''}" style="height:${height}px; width:${width}px; font-size:${Math.min(14, Math.round(width * 0.6))}px; ${bg}"><b>${escapeHtml(book.title)}</b></span>`;
       return `
         <button type="button" class="spine-slot" data-id="${book.id}" onclick="openShelfBookModal('${book.id}')" aria-label="${escapeHtml(book.title)}" title="${escapeHtml(book.title)}">
           ${id ? `<img src="https://image.yes24.com/goods/${encodeURIComponent(id)}/SIDE/L" alt="" style="height:${height}px; width:${width}px" onload="checkSpine(this)" onerror="checkSpine(this)" />
@@ -2076,7 +2090,7 @@
       }
 
       container.innerHTML = list.map((item, idx) => {
-        const alreadyExists = state.books.some(b => b.title === item.title && b.author === item.author);
+        const alreadyExists = Boolean(findSameBook(item));
         const metaParts = [item.author || '저자 미상'];
         if (item.pages) metaParts.push(`${item.pages}p`);
         if (item.publishDate) metaParts.push(item.publishDate);
@@ -2113,6 +2127,8 @@
       const item = window.__currentSearchList[idx];
       if (!item) return;
       rememberSearch(document.getElementById('catalog-search-input')?.value);
+      const same = findSameBook(item);
+      if (same) { warnSameBook(same); return; }
       topZIndex += 1;
       const status = addDestination;
       const pages = Number(item.pages) || 300;
