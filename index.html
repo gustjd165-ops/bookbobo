@@ -1563,11 +1563,11 @@
               </div>
               <div class="flex items-center gap-2 pt-1">
                 <select id="modal-unit" onchange="changeProgressUnit('${book.id}', this.value)" class="bg-bg rounded-lg px-1 py-1 text-[11px] text-muted outline-none">
-                  <option value="page" ${book.progressUnit === 'percent' ? '' : 'selected'}>쪽수</option>
-                  <option value="percent" ${book.progressUnit === 'percent' ? 'selected' : ''}>% (전자책)</option>
+                  <option value="page" ${book.progressUnit === 'page' ? 'selected' : ''}>쪽수</option>
+                  <option value="percent" ${book.progressUnit !== 'page' ? 'selected' : ''}>% (전자책)</option>
                 </select>
-                <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit === 'percent' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit === 'percent' ? 100 : (book.pages || 2000)}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
-                <span id="modal-unit-total" class="text-[10px] text-muted">${book.progressUnit === 'percent' ? '%' : '/ ' + book.pages + 'p'}</span>
+                <input type="number" inputmode="decimal" id="modal-page-num" value="${book.progressUnit !== 'page' ? getProgress(book) : (book.currentPage || 0)}" min="0" max="${book.progressUnit !== 'page' ? 100 : (book.pages || 2000)}" class="w-16 bg-bg rounded-lg px-2 py-1 text-xs font-bold text-ink outline-none" />
+                <span id="modal-unit-total" class="text-[10px] text-muted">${book.progressUnit !== 'page' ? '%' : '/ ' + book.pages + 'p'}</span>
               </div>
             </div>
           </div>
@@ -1597,7 +1597,7 @@
       const entered = Math.max(0, Number(document.getElementById('modal-page-num')?.value) || 0);
       const total = Number(book.pages) || 300;
       let page = Math.min(total, Math.round(entered));
-      if (book.progressUnit === 'percent') {
+      if (book.progressUnit !== 'page') {
         // 값을 안 바꿨으면 그대로 두고, 바꿨으면 종이책 쪽수로 환산
         page = entered === getProgress(book) ? (Number(book.currentPage) || 0) : Math.round(total * Math.min(100, entered) / 100);
       }
