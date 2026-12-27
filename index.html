@@ -877,7 +877,7 @@
       librarySubTab = status === 'done' ? 'shelf' : (status === 'want' ? 'store' : 'desk');
       switchTab('library');
       showToast(`《${title}》을(를) 추가했습니다.`);
-      if (status === 'done') { openShelfBookModal(book.id); regenerateReviewDraft(book.id); }
+      if (status === 'done') openShelfBookModal(book.id); // 초안은 'AI 초안 생성'을 눌렀을 때만 (한도 절약)
     }
 
     function renderCoverCard(book, wClass = 'w-[104px]') {
@@ -2115,7 +2115,7 @@
       switchTab('library');
       const spaceName = status === 'done' ? '책장' : (status === 'want' ? '서점' : '읽는 중');
       showToast(`《${item.title}》을(를) ${spaceName}에 추가했습니다.`);
-      if (status === 'done') { openShelfBookModal(book.id); regenerateReviewDraft(book.id); }
+      if (status === 'done') openShelfBookModal(book.id); // 초안은 'AI 초안 생성'을 눌렀을 때만 (한도 절약)
     }
 
     document.addEventListener('DOMContentLoaded', () => {
