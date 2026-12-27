@@ -701,6 +701,20 @@
       return Math.max(0, Math.round((b - a) / 86400000));
     }
 
+    // 책상에 올린 순간부터 책장에 꽂은 순간까지. 바로 책장에 넣은 책은 알 수 없어 표시하지 않음
+    function readingTimeText(book) {
+      const md = iso => { const d = new Date(iso); return `${d.getMonth() + 1}.${d.getDate()}`; };
+      if (book.startedAt && book.finishedAt) {
+        const min = Math.max(1, Math.round((new Date(book.finishedAt) - new Date(book.startedAt)) / 60000));
+        const day = Math.floor(min / 1440), hour = Math.floor((min % 1440) / 60);
+        const took = day ? `${day}일${hour ? ` ${hour}시간` : ''}` : (hour ? `${hour}시간 ${min % 60}분` : `${min}분`);
+        return `${md(book.startedAt)} → ${md(book.finishedAt)} · ${took} 만에 완독`;
+      }
+      if (!book.completedInApp && book.registeredDate === book.finishedDate) return '';
+      const days = diffDays(book.registeredDate, book.finishedDate);
+      return days ? `${days}일 만에 완독` : '당일 완독';
+    }
+
     function getPendingReviews() {
       return state.books.filter(b => b.status === 'done' && !(b.userReview && b.userReview.trim()));
     }
@@ -870,6 +884,7 @@
         summary: `${author}의 《${title}》 기록입니다.`,
         quote: `《${title}》에서 나만의 문장을 남겨보세요.`,
         registeredDate: daysAgoISO(0),
+        startedAt: status === 'reading' ? new Date().toISOString() : null,
         lastReadDate: status === 'want' ? null : daysAgoISO(0),
         finishedDate: status === 'done' ? daysAgoISO(0) : null,
         reviewDraft: '',
@@ -949,6 +964,7 @@
         if (librarySubTab === 'shelf') { initShelfPreview(); fillBookSizes(); }
       } else {
         main.innerHTML = renderStatsView();
+        fillBookSizes();
       }
     }
 
@@ -1306,15 +1322,18 @@
       if (sizeBusy) return;
       sizeBusy = true;
       let found = false, book;
-      while ((book = state.books.find(b => b.status === 'done' && !b.size && b.itemId && !sizeTried.has(b.id)))) {
+      while ((book = state.books.find(b => b.status !== 'want' && (!b.size || !b.genre) && !sizeTried.has(b.id)))) {
         sizeTried.add(book.id);
         try {
-          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(book.title)}&pageSize=20&v=2`);
+          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(book.title)}&pageSize=20&v=3`);
           if (!res.ok) break;
           const data = await res.json();
-          const item = (data.books || []).find(b => String(b.itemId) === String(book.itemId));
+          const squash = s => String(s || '').replace(/\s+/g, '');
+          const item = (data.books || []).find(b => book.itemId ? String(b.itemId) === String(book.itemId)
+            : squash(b.title) === squash(book.title) && squash(b.author) === squash(book.author));
           const target = state.books.find(b => b.id === book.id);
-          if (target && item && item.size && item.size.length >= 2) { target.size = item.size; found = true; }
+          if (target && item && item.size && item.size.length >= 2 && !target.size) { target.size = item.size; found = true; }
+          if (target && item && item.genre && !target.genre) { target.genre = item.genre; found = true; }
         } catch (err) {
           console.error(err);
           break;
@@ -1323,7 +1342,7 @@
       sizeBusy = false;
       if (found) {
         saveState();
-        if (activeTab === 'library' && librarySubTab === 'shelf') renderCurrentView();
+        if ((activeTab === 'library' && librarySubTab === 'shelf') || activeTab === 'stats') renderCurrentView();
       }
     }
 
@@ -1381,6 +1400,7 @@
         </div>
         <p class="text-white font-serif font-bold text-base mt-6 px-8 text-center">${escapeHtml(books[i].title)}</p>
         <p class="text-white/70 text-xs mt-1">${escapeHtml(books[i].author)}</p>
+        ${(books[i].userReview || '').trim() ? `<p class="text-white font-batang text-[13px] leading-relaxed mt-3 px-10 text-center line-clamp-3 whitespace-pre-line">“${escapeHtml(books[i].userReview.trim())}”</p>` : ''}
         <p class="text-white text-sm mt-2">${ratingHtml(books[i])}</p>
       `;
     }
@@ -1588,6 +1608,7 @@
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
       book.status = 'reading';
+      book.startedAt = new Date().toISOString();
       book.lastReadDate = daysAgoISO(0);
       topZIndex += 1;
       book.deskPos = { x: 28, y: 36, rot: -2, z: topZIndex };
@@ -1732,24 +1753,6 @@
     }
 
 
-    function buildFinalReview(book) {
-      const draft = (book.reviewDraft || buildEssayReviewDraft(book)).trim();
-      const review = (book.userReview || '').trim();
-      if (!review) return '';
-      return [
-        `[최종 독후감 · 《${book.title}》]`,
-        draft,
-        `---`,
-        `[나의 감상평 & 연결점]`,
-        review
-      ].join('\n\n');
-    }
-
-    // AI가 쓴 글만 독후감으로 사용
-    function buildEssayReviewDraft(book) {
-      return book.reviewDraft || '';
-    }
-
     async function completeBookWithDraft(bookId) {
       const book = state.books.find(b => b.id === bookId);
       if (!book) return;
@@ -1758,6 +1761,7 @@
       book.completedInApp = true;
       book.currentPage = book.pages;
       book.finishedDate = daysAgoISO(0);
+      book.finishedAt = new Date().toISOString();
       book.lastReadDate = daysAgoISO(0);
       saveState();
       closeModal('detail-modal');
@@ -1772,9 +1776,9 @@
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
       if (!book || !body) return;
-      const draft = book.reviewDraft || buildEssayReviewDraft(book);
+      const draft = book.reviewDraft || '';
       const hasReview = Boolean(book.userReview && book.userReview.trim());
-      const days = diffDays(book.registeredDate, book.finishedDate);
+      const readTime = readingTimeText(book);
 
       body.innerHTML = `
         <div class="px-6 py-4 flex items-center justify-between bg-bg/70">
@@ -1787,35 +1791,33 @@
             <div class="min-w-0 flex-1 space-y-1">
               <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${hasReview ? 'bg-forestLight text-forest' : 'bg-amber-100 text-amber-900'}">${hasReview ? '감상평 완료' : '감상평 미완료'}</span>
               <h3 class="font-serif font-bold text-base text-ink">${escapeHtml(book.title)}</h3>
-              <p class="text-xs text-muted">${escapeHtml(book.author)} · ${days === 0 ? '당일' : days + '일'} 완독</p>
+              <p class="text-xs text-muted">${escapeHtml(book.author)}</p>
+              <p id="my-line" class="text-[12px] font-batang text-ink leading-relaxed whitespace-pre-line line-clamp-4 ${hasReview ? '' : 'hidden'}">“${escapeHtml((book.userReview || '').trim())}”</p>
+              ${readTime ? `<p class="text-[10.5px] text-oak font-semibold">${readTime}</p>` : ''}
             </div>
-          </div>
-
-          <div class="bg-bg rounded-2xl p-4 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <p class="text-[11px] font-bold text-forest">전체 복기형 독후감 초안</p>
-              <button type="button" onclick="regenerateReviewDraft('${book.id}')" class="text-[10px] font-semibold text-forest underline">AI 초안 생성</button>
-            </div>
-            <p id="review-draft-text" class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-[1.82] break-keep">${escapeHtml(draft || '아직 작성된 독후감이 없어요. 위의 AI 초안 생성을 눌러주세요.')}</p>
           </div>
 
           <div id="rating-picker">${ratingPicker(book)}</div>
-
-          <div id="book-notes">${notesHtml(book.id)}</div>
 
           <div class="space-y-1.5">
             <label class="block text-xs font-bold text-ink">나의 소감 / 감상평</label>
             <textarea id="review-comment-input" rows="4" placeholder="이 책을 읽고 느낀 점이나 오래 기억하고 싶은 생각을 적어주세요." class="w-full bg-bg rounded-2xl p-3.5 text-xs font-batang leading-relaxed resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(book.userReview || '')}</textarea>
           </div>
 
-          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">초안 + 감상평 엮어서 최종 독후감 저장</button>
-          <div id="final-review-box" class="bg-forestLight/55 border border-forest/20 rounded-2xl p-4 space-y-2 ${book.finalReview ? '' : 'hidden'}">
+          <div class="bg-bg rounded-2xl p-4 space-y-2.5">
             <div class="flex items-center justify-between">
-              <p class="text-[11px] font-bold text-forest">최종 독후감 (초안 + 감상평)</p>
-              <button type="button" onclick="copyFinalReview('${book.id}')" class="text-[10px] font-bold text-forest underline">복사</button>
+              <p class="text-[11px] font-bold text-forest">AI 독후감</p>
+              <div class="flex gap-3">
+                <button type="button" onclick="copyDraft('${book.id}')" class="text-[10px] font-semibold text-muted underline">복사</button>
+                <button type="button" onclick="regenerateReviewDraft('${book.id}')" class="text-[10px] font-semibold text-forest underline">AI 초안 생성</button>
+              </div>
             </div>
-            <p id="final-review-text" class="text-[12.5px] font-batang text-ink whitespace-pre-line leading-[1.82] break-keep">${escapeHtml(book.finalReview || '')}</p>
+            <p id="review-draft-text" class="text-[12.5px] font-batang text-ink/90 whitespace-pre-line leading-[1.82] break-keep">${escapeHtml(draft || '아직 작성된 독후감이 없어요. 위의 AI 초안 생성을 눌러주세요.')}</p>
           </div>
+
+<div id="book-notes">${notesHtml(book.id)}</div>
+
+          <button type="button" onclick="saveBookReview('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-2xl text-xs shadow-card active:scale-[0.98] transition">저장</button>
           <button type="button" onclick="deleteBookById('${book.id}')" class="w-full bg-red-50 border border-red-200 text-red-700 font-bold py-2.5 rounded-2xl text-xs active:scale-[0.98] transition">서재에서 삭제</button>
         </div>
       `;
@@ -1830,7 +1832,6 @@
 
       const chapters = (book.chapters || []).filter(c => c.summary && !/예스24|첫 장을 기록하기 시작/.test(c.summary));
       const memos = state.notes.filter(n => n.bookId === book.id).map(n => n.text);
-      const impression = (document.getElementById('review-comment-input')?.value || book.userReview || '').trim();
 
       try {
         const res = await fetch(`${WORKER_URL}/review`, {
@@ -1838,14 +1839,13 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             book: { title: book.title, author: book.author, itemId: book.itemId || '' },
-            chapters, memos, impression
+            chapters, memos
           })
         });
         const data = await res.json();
         if (res.status === 429) throw new Error('제미나이 무료 사용 한도를 다 썼어요. 나중에 다시 해주세요.');
         if (!res.ok || !data.draft) throw new Error(`독후감 생성 실패 (${data.status || res.status}) ${data.message || data.error || ''}`);
         book.reviewDraft = data.draft.trim();
-        if (book.userReview && book.userReview.trim()) book.finalReview = buildFinalReview(book);
         saveState();
         if (el) el.textContent = book.reviewDraft;
         showToast('독후감 초안을 작성했습니다.');
@@ -1862,20 +1862,16 @@
       const input = document.getElementById('review-comment-input');
       if (!book || !input) return;
       book.userReview = input.value.trim();
-      book.finalReview = book.userReview ? buildFinalReview(book) : '';
       saveState();
       closeModal('detail-modal');
       renderCurrentView();
-      showToast(book.finalReview ? '초안과 감상평을 엮어 최종 독후감을 저장했습니다.' : '감상평을 입력하면 최종 독후감이 완성됩니다.');
+      showToast('저장했습니다.');
     }
 
-    function copyFinalReview(bookId) {
-      const book = state.books.find(b => b.id === bookId);
-      const text = (book && book.finalReview) || '';
-      if (!text) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast('최종 독후감을 복사했습니다.')).catch(() => showToast('복사 권한을 확인해주세요.'));
-      }
+    function copyDraft(bookId) {
+      const text = state.books.find(b => b.id === bookId)?.reviewDraft || '';
+      if (!text) { showToast('아직 독후감이 없어요.'); return; }
+      navigator.clipboard?.writeText(text).then(() => showToast('독후감을 복사했습니다.')).catch(() => showToast('복사 권한을 확인해주세요.'));
     }
 
     function notesHtml(bookId) {
@@ -1954,6 +1950,11 @@
       });
       return {
         done, inPeriod, pages, streak, months,
+        genres: Object.entries(inPeriod.reduce((m, b) => {
+          const g = String(b.genre || '').split('-').pop().trim() || '미분류';
+          m[g] = (m[g] || 0) + 1;
+          return m;
+        }, {})).sort((a, b) => (a[0] === '미분류') - (b[0] === '미분류') || b[1] - a[1]),
         stackCm: inPeriod.reduce((s, b) => s + thickness(b), 0) / 10,
         hours: Math.round(pages * 1.5 / 60),
         avgRating: rated.length ? rated.reduce((s, b) => s + Number(b.rating), 0) / rated.length : 0,
@@ -1974,6 +1975,25 @@
       if (cm >= 30) return '고양이가 올려다볼 높이예요 🐈';
       if (cm >= 10) return '머그컵보다 높이 쌓였어요 ☕';
       return '컵받침으로는 이미 충분해요 🫖';
+    }
+
+    function genreCard(s, label) {
+      const colors = ['#2E5A4C', '#A9793F', '#7A3E3A', '#3F5677', '#8A8F5A', '#6B5273', '#B9A58A'];
+      const total = s.inPeriod.length;
+      const color = (g, i) => g === '미분류' ? '#D9D3C8' : colors[i % colors.length];
+      const pct = n => Math.round(n / total * 100);
+      return `<div class="bg-surface rounded-[24px] p-5 shadow-soft">
+        <h3 class="font-serif text-sm font-bold text-ink">${label} 읽은 책의 장르</h3>
+        ${total ? `
+          <p class="text-[11px] text-muted mt-1 break-keep">${s.genres[0][0] === '미분류' ? '장르 정보를 불러오는 중이거나 아직 없어요.' : `${escapeHtml(s.genres[0][0])} 쪽으로 취향이 기울어 있어요.`}</p>
+          <div class="flex h-3 rounded-full overflow-hidden mt-3">${s.genres.map(([g, n], i) => `<span style="width:${n / total * 100}%; background:${color(g, i)}"></span>`).join('')}</div>
+          <div class="mt-3 space-y-1.5">${s.genres.map(([g, n], i) => `
+            <div class="flex items-center gap-2 text-[12px]">
+              <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${color(g, i)}"></span>
+              <span class="flex-1 min-w-0 truncate text-ink">${escapeHtml(g)}</span>
+              <span class="text-muted shrink-0">${n}권 · ${pct(n)}%</span>
+            </div>`).join('')}</div>` : '<p class="text-xs text-muted mt-2">완독한 책이 생기면 취향 지도가 그려져요.</p>'}
+      </div>`;
     }
 
     function renderStatsView() {
@@ -2036,6 +2056,8 @@
           </div>
 
           ${honor.length ? `<p class="text-xs font-bold text-ink px-1 pt-1">명예의 전당</p><div class="grid grid-cols-2 gap-3">${honor.join('')}</div>` : ''}
+
+          ${genreCard(s, label)}
 
           <div class="bg-surface rounded-[24px] p-5 shadow-soft">
             <h3 class="font-serif text-sm font-bold text-ink">올해 월별 읽은 쪽수</h3>
@@ -2140,7 +2162,7 @@
       renderCatalogSearchResults();
 
       try {
-        const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(query)}&pageSize=12`);
+        const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(query)}&pageSize=12&v=3`);
         const data = await res.json();
         const books = Array.isArray(data.books) ? data.books : [];
         if (!res.ok) throw new Error(data.error || '조회 실패');
@@ -2160,7 +2182,8 @@
             quote: '',
             source: 'yes24',
             itemId: b.itemId || '',
-            size: b.size || null
+            size: b.size || null,
+            genre: b.genre || ''
           };
         });
         if (isImmediate && latestRemoteResults.length) rememberSearch(query);
@@ -2303,6 +2326,7 @@
         chapters: [],
         itemId: item.itemId || '',
         size: item.size || null,
+        genre: item.genre || '',
         coverUrl: item.coverUrl || '',
         coverBg: item.coverBg || pickPaletteForTitle(item.title).coverBg,
         coverText: item.coverText || pickPaletteForTitle(item.title).coverText,
@@ -2311,6 +2335,7 @@
         summary: item.summary || `${item.author}의 《${item.title}》 기록입니다.`,
         quote: item.quote || '',
         registeredDate: daysAgoISO(0),
+        startedAt: status === 'reading' ? new Date().toISOString() : null,
         lastReadDate: status === 'want' ? null : daysAgoISO(0),
         finishedDate: status === 'done' ? daysAgoISO(0) : null,
         reviewDraft: '',
