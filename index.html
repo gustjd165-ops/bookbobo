@@ -302,7 +302,7 @@
 
     <main id="main-view" class="px-5 pt-2 fade-up"></main>
 
-    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-nav rounded-[28px] shadow-nav px-2 py-1.5 grid grid-cols-3 gap-1 border border-black/5">
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-nav rounded-[28px] shadow-nav px-2 py-1.5 grid grid-cols-4 gap-1 border border-black/5">
       <button type="button" data-tab="home" onclick="switchTab('home')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-forest bg-forestLight/80 transition">
         <span class="text-sm leading-none">🏠</span>
         <span class="text-[11px] font-bold mt-1">홈</span>
@@ -310,6 +310,10 @@
       <button type="button" data-tab="library" onclick="switchTab('library')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
         <span class="text-sm leading-none">📚</span>
         <span class="text-[11px] font-semibold mt-1">내 서재</span>
+      </button>
+      <button type="button" data-tab="words" onclick="switchTab('words')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
+        <span class="text-sm leading-none">🔤</span>
+        <span class="text-[11px] font-semibold mt-1">단어장</span>
       </button>
       <button type="button" data-tab="stats" onclick="switchTab('stats')" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl text-muted transition">
         <span class="text-sm leading-none">📊</span>
@@ -1004,6 +1008,8 @@
         if (librarySubTab === 'desk' && !deskListMode) initDeskDrag();
         if (librarySubTab === 'shelf') initShelfPreview();
         fillBookSizes();
+      } else if (activeTab === 'words') {
+        main.innerHTML = renderWordsView();
       } else {
         main.innerHTML = renderStatsView();
         fillBookSizes();
@@ -1060,11 +1066,10 @@
       return quote;
     }
 
-    // 마지막으로 손댄 날: 진도 저장, 퀵노트, 책상에 올린 날 중 가장 최근
+    // 마지막 진도 저장일부터 셈 (저장한 적이 없으면 책상에 올린 날부터)
     function idleDays(book) {
-      const dates = [book.lastReadDate, book.registeredDate, ...state.notes.filter(n => n.bookId === book.id).map(n => n.date)]
-        .filter(Boolean).map(d => String(d).slice(0, 10)).sort();
-      return dates.length ? diffDays(dates[dates.length - 1], daysAgoISO(0)) : 0;
+      const last = book.lastReadDate || book.registeredDate;
+      return last ? diffDays(String(last).slice(0, 10), daysAgoISO(0)) : 0;
     }
 
     // 표지 위에 소복이 쌓인 먼지 그림 (d: 0~1). 한 번 그린 건 다시 씀
@@ -1119,8 +1124,8 @@
             <div class="bg-surface rounded-[18px] shadow-card py-3.5">
               ${books.length ? `<div class="flex gap-3 overflow-x-auto no-scrollbar px-3.5">
                 ${books.map(({ b, days }) => {
-                  // 3일부터 쌓이기 시작해 30일쯤이면 가득
-                  const dust = days < 3 ? 0 : Math.round(Math.min(1, 0.2 + (days - 3) * 0.03) * 20) / 20;
+                  // 하루에 20%씩 쌓여 D+5면 가득
+                  const dust = Math.min(5, days) / 5;
                   return `
                   <button type="button" onclick="openDeskBookModal('${b.id}')" aria-label="${escapeHtml(b.title)}" class="shrink-0 w-[96px] active:scale-[0.97] transition">
                     <div class="relative rounded-md shadow-card overflow-hidden">
@@ -1789,6 +1794,7 @@
     }
 
     function openDeskBookModal(bookId) {
+      recapOpen.delete(bookId);
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
       if (!book || !body) return;
@@ -1858,6 +1864,7 @@
       const delta = page - (Number(book.currentPage) || 0);
       book.currentPage = page; book.lastReadDate = daysAgoISO(0);
       logReading(book.id, delta);
+      if (delta !== 0) { delete book.recap; recapOpen.delete(book.id); }
       saveState(); closeModal('detail-modal'); renderCurrentView();
       showToast('진도를 저장했습니다.');
     }
@@ -1868,11 +1875,12 @@
 
     // ── 읽던 책의 이전 내용 요약 (가벼운 모델만 사용) ──
     const recapBusy = new Set();
+    const recapOpen = new Set(); // '보기'를 누른 책만 내용을 펼침
     function recapHtml(book) {
       const busy = recapBusy.has(book.id);
-      const r = book.recap;
+      const r = recapOpen.has(book.id) && book.recap?.percent === getProgress(book) ? book.recap : null;
       if (!(Number(book.currentPage) > 0)) return '';
-      if (!r) return `<button type="button" onclick="makeRecap('${book.id}')" ${busy ? 'disabled' : ''} class="w-full bg-bg text-forest font-bold py-3 rounded-xl text-xs">${busy ? '요약하는 중입니다...' : '📖 이전 내용 요약'}</button>`;
+      if (!r) return `<button type="button" onclick="showRecap('${book.id}')" ${busy ? 'disabled' : ''} class="w-full bg-bg text-forest font-bold py-3 rounded-xl text-xs">${busy ? '요약하는 중입니다...' : '📖 지난 이야기 보기'}</button>`;
       return `<div class="bg-bg rounded-2xl p-4 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <p class="text-[11px] font-bold text-forest">지난 이야기 · ${r.percent}%까지</p>
@@ -1887,6 +1895,15 @@
     function refreshRecapBox(book) {
       const box = document.getElementById('recap-box');
       if (box && box.dataset.id === book.id) box.innerHTML = recapHtml(book);
+    }
+
+    // 같은 진도에서 이미 만든 요약은 다시 요청하지 않고 보여줌
+    function showRecap(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      recapOpen.add(bookId);
+      if (book.recap?.percent === getProgress(book)) refreshRecapBox(book);
+      else makeRecap(bookId);
     }
 
     async function makeRecap(bookId) {
@@ -2325,6 +2342,99 @@
       state.notes = state.notes.filter(n => n.id !== noteId);
       saveState();
       refreshNotes(bookId);
+    }
+
+    // ── 단어장: 표준국어대사전에서 찾아 모으기 ──
+    let wordSearch = { q: '', busy: false, message: '', items: [], picked: 0, bookId: null };
+    let wordSort = 'new';
+
+    function renderWordsView() {
+      const s = wordSearch;
+      const words = (state.words || []).slice();
+      if (wordSort === 'abc') words.sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+      const books = state.books.filter(b => b.status === 'reading')
+        .sort((a, b) => String(b.lastReadDate || '').localeCompare(String(a.lastReadDate || '')));
+      if (s.bookId === null || (s.bookId && !books.some(b => b.id === s.bookId))) s.bookId = books[0]?.id || '';
+      const picked = s.items[s.picked];
+      return `
+        <div class="space-y-3 fade-up">
+          <h2 class="font-serif text-lg font-bold text-ink px-1">단어장</h2>
+          <form onsubmit="event.preventDefault(); searchWord();" class="flex items-center gap-2 bg-surface rounded-[18px] shadow-card pl-4 pr-2.5 py-2">
+            <input id="word-input" type="search" enterkeyhint="search" autocomplete="off" value="${escapeHtml(s.q)}" placeholder="궁금한 단어를 적어보세요" class="flex-1 min-w-0 bg-transparent outline-none text-base text-ink py-1" />
+            <button type="submit" class="shrink-0 bg-forest text-white rounded-xl text-xs font-bold px-3.5 py-2">찾기</button>
+          </form>
+          ${s.busy ? '<p class="text-xs text-muted px-1">찾는 중입니다...</p>' : ''}
+          ${s.message ? `<p class="text-xs text-muted px-1 break-keep">${escapeHtml(s.message)}</p>` : ''}
+          ${picked ? `
+          <div class="bg-surface rounded-[18px] shadow-card p-4 space-y-3">
+            <div class="space-y-1.5">${s.items.map((it, i) => `
+              <button type="button" onclick="wordSearch.picked=${i}; renderCurrentView();" class="block w-full text-left rounded-xl p-3 ${i === s.picked && s.items.length > 1 ? 'bg-forestLight' : ''}">
+                <span class="font-serif text-lg font-bold text-ink">${escapeHtml(it.word)}</span>
+                <span class="text-[11px] text-muted ml-1">${escapeHtml(it.pos)}</span>
+                <span class="block text-[13px] text-ink leading-relaxed mt-1">${escapeHtml(it.meaning)}</span>
+              </button>`).join('')}</div>
+            <div class="flex gap-2">
+              <select onchange="wordSearch.bookId=this.value" class="flex-1 min-w-0 bg-bg rounded-xl px-3 py-2.5 text-xs text-muted outline-none">
+                ${books.map(b => `<option value="${b.id}" ${s.bookId === b.id ? 'selected' : ''}>📖 ${escapeHtml(baseTitle(b.title) || b.title)}</option>`).join('')}
+                <option value="" ${s.bookId ? '' : 'selected'}>책 선택 안 함</option>
+              </select>
+              <button type="button" onclick="addWord()" class="shrink-0 bg-forest text-white rounded-xl text-xs font-bold px-4">단어장에 담기</button>
+            </div>
+          </div>` : ''}
+          <div class="flex items-center justify-between px-1 pt-2">
+            <h3 class="font-serif text-[15px] font-bold text-ink">모은 단어 ${words.length}</h3>
+            <button type="button" onclick="wordSort = wordSort === 'new' ? 'abc' : 'new'; renderCurrentView();" class="text-[11px] font-bold text-forest">${wordSort === 'new' ? '최신순' : '가나다순'} ▾</button>
+          </div>
+          ${words.length ? words.map(w => `
+            <div class="bg-surface rounded-[18px] shadow-card px-4 py-3">
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-serif text-[15px] font-bold text-ink">${escapeHtml(w.word)}</p>
+                <span class="shrink-0 text-[10px] text-muted">${escapeHtml(String(w.date || '').slice(5).replace('-', '.'))}
+                  <button type="button" onclick="deleteWord('${w.id}')" class="text-[11px] pl-2" aria-label="단어 삭제">✕</button></span>
+              </div>
+              <p class="text-xs text-muted leading-relaxed mt-1">${escapeHtml(w.meaning)}</p>
+              ${w.bookTitle ? `<p class="text-[10px] text-oak mt-1.5 truncate">📖 ${escapeHtml(w.bookTitle)}</p>` : ''}
+            </div>`).join('') : '<p class="text-center text-xs text-muted py-8">아직 모은 단어가 없어요.</p>'}
+        </div>`;
+    }
+
+    async function searchWord() {
+      const q = (document.getElementById('word-input')?.value || '').trim();
+      if (!q || wordSearch.busy) return;
+      document.activeElement?.blur();
+      Object.assign(wordSearch, { q, busy: true, message: '', items: [], picked: 0 });
+      renderCurrentView();
+      try {
+        const res = await fetch(`${WORKER_URL}/dict?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.items)) wordSearch.message = data.error ? `사전을 불러오지 못했어요. (${data.error})` : '워커를 새 코드로 다시 배포해 주세요.';
+        else if (!data.items.length) wordSearch.message = `'${q}'은(는) 표준국어대사전에서 찾지 못했어요. 기본형(예: 먹었다 → 먹다)으로 찾아보세요.`;
+        else wordSearch.items = data.items;
+      } catch (err) {
+        console.error(err);
+        wordSearch.message = '사전에 연결하지 못했어요.';
+      }
+      wordSearch.busy = false;
+      if (activeTab === 'words') renderCurrentView();
+    }
+
+    function addWord() {
+      const item = wordSearch.items[wordSearch.picked];
+      if (!item) return;
+      if ((state.words || []).some(w => w.word === item.word && w.meaning === item.meaning)) { showToast('이미 담은 단어예요.'); return; }
+      const book = state.books.find(b => b.id === wordSearch.bookId);
+      state.words = [{ id: 'w' + Date.now(), word: item.word, pos: item.pos, meaning: item.meaning, bookId: book?.id || '', bookTitle: book ? (baseTitle(book.title) || book.title) : '', date: daysAgoISO(0) }, ...(state.words || [])];
+      saveState();
+      Object.assign(wordSearch, { q: '', items: [], message: '', picked: 0 });
+      renderCurrentView();
+      showToast('단어장에 담았습니다.');
+    }
+
+    function deleteWord(id) {
+      if (!confirm('이 단어를 지울까요?')) return;
+      state.words = (state.words || []).filter(w => w.id !== id);
+      saveState();
+      renderCurrentView();
     }
 
     // ── 통계: 앱에 저장된 기록만 사용 ──
