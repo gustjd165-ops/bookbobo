@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>부욱</title>
-  <link rel="apple-touch-icon" href="icon.png?v=1">
-  <link rel="icon" type="image/png" href="icon.png?v=1">
+  <link rel="apple-touch-icon" href="icon.png?v=2">
+  <link rel="icon" type="image/png" href="icon.png?v=2">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -632,9 +632,14 @@
     function applyRemote(cfg, remote) {
       const previous = state;
       state = { ...getDefaultState(), ...remote.state, quoteQueue: previous.quoteQueue, quoteSeen: previous.quoteSeen };
-      setSync({ ...cfg, rev: remote.rev, hash: hashText(syncSnapshot()) });
+      setSync({ ...cfg, past: pastRevs(cfg), rev: remote.rev, hash: hashText(syncSnapshot()) });
       if (!saveState()) { state = previous; setSync(cfg); throw new Error('저장 공간 부족'); }
       renderCurrentView();
+    }
+
+    // 지나온 저장 버전 번호 (최근 30개)
+    function pastRevs(cfg, extra) {
+      return [...new Set([...(cfg.past || []), cfg.rev, extra].filter(Boolean))].slice(-30);
     }
 
     async function runSync() {
@@ -649,9 +654,19 @@
         const remote = await res.json();
         cfg = getSync();
         if (!cfg) return;
+        // 저장은 됐는데 앱이 꺼져 답을 못 받은 경우: 서버 내용이 내가 보낸 것(또는 지금 기록)과 같으면 내 것으로 인정
+        if (remote.state && cfg.rev !== remote.rev) {
+          const remoteHash = hashText(JSON.stringify(remote.state));
+          if (remoteHash === cfg.sent || remoteHash === hashText(syncSnapshot())) {
+            cfg = { ...cfg, past: pastRevs(cfg), rev: remote.rev, hash: remoteHash };
+            setSync(cfg);
+          }
+        }
+        // 서버가 잠깐 예전 저장본을 돌려주는 경우: 내가 이미 지나온 버전이면 묻지 않음
+        const stale = remote.state && (cfg.past || []).includes(remote.rev);
         const changed = hashText(syncSnapshot()) !== cfg.hash; // 마지막 저장 뒤 이 기기에서 바뀐 게 있는지
 
-        if (remote.state && remote.rev !== cfg.rev) {
+        if (remote.state && remote.rev !== cfg.rev && !stale) {
           if (document.hidden && (!cfg.rev || changed)) return; // 화면이 안 보일 때는 묻지도 덮어쓰지도 않음
           const count = (remote.state.books || []).length;
           if (!cfg.rev) { // 이 기기에서 처음 연결
@@ -665,11 +680,12 @@
         }
 
         const body = syncSnapshot();
+        setSync({ ...cfg, sent: hashText(body) });
         const put = await syncRequest(cfg, { method: 'PUT', body: JSON.stringify({ baseRev: remote.rev || null, state: JSON.parse(body) }) });
         if (put.status === 409) { syncAgain = true; return; }
         if (!put.ok) throw new Error('저장 실패 ' + put.status);
         const { rev } = await put.json();
-        if (getSync()) setSync({ pass: cfg.pass, rev, hash: hashText(body) });
+        if (getSync()) setSync({ pass: cfg.pass, rev, hash: hashText(body), past: pastRevs({ ...cfg, rev: cfg.rev || remote.rev }, remote.rev) });
         setSyncMessage('자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
       } catch (err) {
         console.error(err);
