@@ -565,6 +565,11 @@
         if (parsed && Array.isArray(parsed.books)) {
           state = { ...getDefaultState(), ...parsed };
           state.books.forEach(b => delete b.spinePhoto);
+          // 괄호·콜론 제목은 옆면 사진을 한 번 다시 찾음
+          if (!state.spineFix) {
+            state.books.forEach(b => { if (/[(:]/.test(b.title || '')) delete b.infoV; });
+            state.spineFix = 1;
+          }
           (state.notes || []).forEach(n => { n.text = stripSource(n.text) || n.text; });
           // 예전 틀 문장으로 저장된 초안 삭제
           state.books.forEach(b => {
@@ -953,7 +958,7 @@
         finishedDate: status === 'done' ? daysAgoISO(0) : null,
         reviewDraft: '',
         userReview: '',
-        deskPos: { x: 24 + (state.books.length % 3) * 56, y: 36 + (state.books.length % 2) * 48, rot: -2, z: topZIndex }
+        deskPos: status === 'reading' ? nextDeskPos() : null
       };
       state.books.unshift(book);
       saveState();
@@ -1350,8 +1355,13 @@
         `;
       }
 
-      // 책이 많으면 책상도 아래로 길어지게
-      const deskHeight = Math.max(440, ...books.map(b => ((b.deskPos && b.deskPos.y) || 0) + 156 + 24));
+      // 책상 크기는 고정. 자리가 없거나 책상 밖에 있던 책은 빈자리(책 사이)에 놓음
+      const unplaced = books.filter(b => !b.deskPos || b.deskPos.y > DESK_H - 164);
+      if (unplaced.length) {
+        unplaced.forEach(b => { b.deskPos = null; });
+        unplaced.reverse().forEach(b => { b.deskPos = nextDeskPos(); });
+        saveState();
+      }
 
       return `
         <div class="space-y-2.5">
@@ -1365,9 +1375,9 @@
               <button type="button" onclick="deskListMode=true; renderCurrentView();" class="text-[11px] font-bold bg-surface text-muted px-3 py-1.5 rounded-full shadow-card">목록</button>
             </div>
           </div>
-          <div id="desk-canvas" class="real-desk rounded-[26px] w-full overflow-hidden" style="height:${deskHeight}px">
+          <div id="desk-canvas" class="real-desk rounded-[26px] w-full overflow-hidden" style="height:${DESK_H}px">
             ${books.map((b, idx) => {
-              const pos = b.deskPos || { x: 18 + (idx % 3) * 108, y: 24 + Math.floor(idx / 3) * 128, rot: (idx % 2 === 0 ? -4 : 4), z: 10 + idx };
+              const pos = b.deskPos;
               return `
                 <div class="desk-book" data-id="${b.id}" style="left:${pos.x}px; top:${pos.y}px; transform:rotate(${pos.rot}deg); z-index:${pos.z || 10};">
                   <div class="rounded-md shadow-book overflow-hidden">${renderCoverCard(b, 'w-[104px]')}</div>
@@ -1379,18 +1389,47 @@
       `;
     }
 
+    const DESK_H = 540;
+    // 앞의 9자리는 3×3, 그다음은 책과 책 사이에 하나씩
+    function deskSlots(width) {
+      const W = 104, H = 156, gap = (width - 3 * W) / 4;
+      const at = (c, r) => ({ x: Math.round(gap + c * (W + gap)), y: Math.round(18 + r * (H + 16)) });
+      const grid = [], cross = [], side = [], down = [];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) grid.push(at(c, r));
+      for (let r = .5; r < 2; r++) for (let c = .5; c < 2; c++) cross.push(at(c, r));
+      for (let r = 0; r < 3; r++) for (let c = .5; c < 2; c++) side.push(at(c, r));
+      for (let r = .5; r < 2; r++) for (let c = 0; c < 3; c++) down.push(at(c, r));
+      return [...grid, ...cross, ...side, ...down];
+    }
+    function deskWidth() {
+      return document.getElementById('desk-canvas')?.clientWidth || Math.min(window.innerWidth, 440) - 46;
+    }
+    function nextDeskPos() {
+      const placed = state.books.filter(b => b.status === 'reading' && b.deskPos);
+      const slots = deskSlots(deskWidth());
+      const slot = slots.find(s => !placed.some(b => Math.abs(b.deskPos.x - s.x) < 30 && Math.abs(b.deskPos.y - s.y) < 40))
+        || slots[9 + placed.length % (slots.length - 9)];
+      topZIndex = Math.max(topZIndex, ...placed.map(b => b.deskPos.z || 10)) + 1;
+      return { ...slot, rot: 0, z: topZIndex };
+    }
+
     function arrangeDeskBooks() {
       const books = state.books.filter(b => b.status === 'reading');
-      const canvas = document.getElementById('desk-canvas');
-      const width = (canvas && canvas.clientWidth) || 346;
-      const BOOK_W = 104, BOOK_H = 156;
-      const cols = Math.max(1, Math.min(3, Math.floor(width / (BOOK_W + 6))));
-      const gap = (width - cols * BOOK_W) / (cols + 1);
-      books.forEach((b, i) => {
-        const inRow = Math.min(cols, books.length - Math.floor(i / cols) * cols);
-        const left = (width - inRow * BOOK_W - (inRow - 1) * gap) / 2; // 마지막 줄도 가운데
-        b.deskPos = { x: left + (i % cols) * (BOOK_W + gap), y: 18 + Math.floor(i / cols) * (BOOK_H + 16), rot: 0, z: 10 + i };
+      const width = deskWidth();
+      const slots = deskSlots(width);
+      const W = 104, gap = (width - 3 * W) / 4;
+      // 새 책이 목록 앞에 있으므로, 9권이 넘으면 새 책부터 사이사이에 올림
+      const extra = Math.max(0, books.length - 9);
+      const ordered = [...books.slice(extra), ...books.slice(0, extra).reverse()];
+      ordered.forEach((b, i) => {
+        let pos = slots[i] || slots[9 + (i - 9) % (slots.length - 9)];
+        if (books.length < 9) { // 마지막 줄도 가운데
+          const inRow = Math.min(3, books.length - Math.floor(i / 3) * 3);
+          pos = { x: (width - inRow * W - (inRow - 1) * gap) / 2 + (i % 3) * (W + gap), y: pos.y };
+        }
+        b.deskPos = { x: pos.x, y: pos.y, rot: 0, z: 10 + i };
       });
+      topZIndex = Math.max(topZIndex, 10 + books.length);
       saveState();
       renderCurrentView();
       showToast('책상의 책을 가지런히 정돈했습니다.');
@@ -1469,7 +1508,7 @@
       while ((book = state.books.find(b => (b.infoV !== 2 || !b.genre) && !sizeTried.has(b.id)))) {
         sizeTried.add(book.id);
         try {
-          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(baseTitle(book.title))}&pageSize=40&v=5`);
+          const res = await fetch(`${WORKER_URL}/?q=${encodeURIComponent(baseTitle(book.title).replace(/[():]/g, ' ').replace(/\s+/g, ' ').trim())}&pageSize=40&v=5`);
           if (!res.ok) break;
           const data = await res.json();
           const squash = s => String(s || '').replace(/\s+/g, '');
@@ -1478,10 +1517,10 @@
           const target = state.books.find(b => b.id === book.id);
           if (target) {
             const writer = s => String(s || '').split(/ 저| 글|\/|,/)[0].replace(/\s+/g, '').toLowerCase();
-            const key = s => baseTitle(s).replace(/\s+/g, '').toLowerCase();
+            const key = s => baseTitle(s).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
             const main = s => key(String(s || '').split(/:| - /)[0]);
             const same = (data.books || []).filter(b => b !== item && (key(b.title) === key(book.title) || main(b.title) === key(book.title) || key(b.title) === main(book.title))
-              && writer(b.author) === writer(book.author));
+              && (writer(b.author).includes(writer(book.author)) || writer(book.author).includes(writer(b.author))));
             const editions = [item, ...same].filter(Boolean); // 내 판본 먼저
             if (editions.length) {
               const size = editions.find(b => b.size && b.size.length >= 2);
@@ -1805,7 +1844,8 @@
       book.startedAt = new Date().toISOString();
       book.lastReadDate = daysAgoISO(0);
       topZIndex += 1;
-      book.deskPos = { x: 28, y: 36, rot: -2, z: topZIndex };
+      book.deskPos = null;
+      book.deskPos = nextDeskPos();
       saveState();
       librarySubTab = 'desk';
       renderCurrentView();
@@ -1814,7 +1854,6 @@
 
     function openDeskBookModal(bookId) {
       recapOpen.delete(bookId);
-      wordSearch.bookId = bookId; // 방금 보던 책을 단어장에서 자동 선택
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
       if (!book || !body) return;
@@ -1848,7 +1887,7 @@
           <div id="recap-box" class="empty:hidden" data-id="${book.id}">${recapHtml(book)}</div>
           <button type="button" onclick="toggleNoteForm()" class="w-full bg-oakLight text-oak font-bold py-3 rounded-xl text-xs">✍️ 퀵노트</button>
           <div id="note-form" class="${noteDrafts[book.id] ? '' : 'hidden'} space-y-2">
-            <textarea oninput="cleanPasted(this); noteDrafts['${book.id}'] = this.value" id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(noteDrafts[book.id] || '')}</textarea>
+            <textarea oninput="cleanPasted(this); noteDrafts['${book.id}'] = this.value; wordSearch.bookId = '${book.id}'" id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(noteDrafts[book.id] || '')}</textarea>
             <button type="button" onclick="addQuickNote('${book.id}')" class="w-full bg-forest text-white font-bold py-2.5 rounded-xl text-xs">메모 저장하기</button>
           </div>
           <div id="book-notes" class="empty:hidden">${notesHtml(book.id)}</div>
@@ -2361,6 +2400,7 @@
       saveState();
       input.value = '';
       delete noteDrafts[bookId];
+      wordSearch.bookId = bookId;
       document.getElementById('note-form').classList.add('hidden');
       refreshNotes(bookId);
       if (activeTab === 'home') renderCurrentView();
@@ -2385,7 +2425,7 @@
       if (wordSort === 'abc') words.sort((a, b) => a.word.localeCompare(b.word, 'ko'));
       const books = state.books.filter(b => b.status === 'reading')
         .sort((a, b) => String(b.lastReadDate || '').localeCompare(String(a.lastReadDate || '')));
-      if (s.bookId === null || (s.bookId && !books.some(b => b.id === s.bookId))) s.bookId = books[0]?.id || '';
+      if (s.bookId === null || (s.bookId && !books.some(b => b.id === s.bookId))) s.bookId = state.notes.find(n => books.some(b => b.id === n.bookId))?.bookId || books[0]?.id || '';
       return `
         <div class="space-y-3 fade-up">
           <h2 class="font-serif text-lg font-bold text-ink px-1">단어장</h2>
@@ -2924,7 +2964,7 @@
         finishedDate: status === 'done' ? daysAgoISO(0) : null,
         reviewDraft: '',
         userReview: '',
-        deskPos: { x: 24 + (state.books.length % 3) * 60, y: 36 + (state.books.length % 2) * 50, rot: -3, z: topZIndex }
+        deskPos: status === 'reading' ? nextDeskPos() : null
       };
       state.books.unshift(book);
       saveState();
