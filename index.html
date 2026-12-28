@@ -1814,6 +1814,7 @@
 
     function openDeskBookModal(bookId) {
       recapOpen.delete(bookId);
+      wordSearch.bookId = bookId; // 방금 보던 책을 단어장에서 자동 선택
       const book = state.books.find(b => b.id === bookId);
       const body = document.getElementById('detail-modal-body');
       if (!book || !body) return;
@@ -1846,8 +1847,8 @@
           <button type="button" onclick="saveProgress('${book.id}')" class="w-full bg-forest text-white font-bold py-3 rounded-xl text-xs">진도 저장</button>
           <div id="recap-box" class="empty:hidden" data-id="${book.id}">${recapHtml(book)}</div>
           <button type="button" onclick="toggleNoteForm()" class="w-full bg-oakLight text-oak font-bold py-3 rounded-xl text-xs">✍️ 퀵노트</button>
-          <div id="note-form" class="hidden space-y-2">
-            <textarea oninput="cleanPasted(this)" id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30"></textarea>
+          <div id="note-form" class="${noteDrafts[book.id] ? '' : 'hidden'} space-y-2">
+            <textarea oninput="cleanPasted(this); noteDrafts['${book.id}'] = this.value" id="note-raw-input" rows="3" placeholder="마음에 남은 문장이나 생각을 편하게 적어보세요." class="w-full bg-bg rounded-xl p-3 text-xs resize-none outline-none focus:ring-2 focus:ring-forest/30">${escapeHtml(noteDrafts[book.id] || '')}</textarea>
             <button type="button" onclick="addQuickNote('${book.id}')" class="w-full bg-forest text-white font-bold py-2.5 rounded-xl text-xs">메모 저장하기</button>
           </div>
           <div id="book-notes" class="empty:hidden">${notesHtml(book.id)}</div>
@@ -2359,6 +2360,7 @@
       state.notes.unshift({ id: 'n' + Date.now(), bookId, text, date: daysAgoISO(0) });
       saveState();
       input.value = '';
+      delete noteDrafts[bookId];
       document.getElementById('note-form').classList.add('hidden');
       refreshNotes(bookId);
       if (activeTab === 'home') renderCurrentView();
@@ -2373,8 +2375,9 @@
     }
 
     // ── 단어장: 표준국어대사전에서 찾아 모으기 ──
-    let wordSearch = { q: '', busy: false, message: '', items: [], picked: 0, bookId: null };
+    let wordSearch = { q: '', busy: false, message: '', items: [], picked: [], bookId: null };
     let wordSort = 'new';
+    const noteDrafts = {};
 
     function renderWordsView() {
       const s = wordSearch;
@@ -2383,7 +2386,6 @@
       const books = state.books.filter(b => b.status === 'reading')
         .sort((a, b) => String(b.lastReadDate || '').localeCompare(String(a.lastReadDate || '')));
       if (s.bookId === null || (s.bookId && !books.some(b => b.id === s.bookId))) s.bookId = books[0]?.id || '';
-      const picked = s.items[s.picked];
       return `
         <div class="space-y-3 fade-up">
           <h2 class="font-serif text-lg font-bold text-ink px-1">단어장</h2>
@@ -2393,11 +2395,13 @@
           </form>
           ${s.busy ? '<p class="text-xs text-muted px-1">찾는 중입니다...</p>' : ''}
           ${s.message ? `<p class="text-xs text-muted px-1 break-keep">${escapeHtml(s.message)}</p>` : ''}
-          ${picked ? `
+          ${s.items.length ? `
           <div class="bg-surface rounded-[18px] shadow-card p-4 space-y-3">
+            ${s.items.length > 1 ? '<p class="text-[11px] text-muted">담을 뜻을 모두 눌러 선택하세요</p>' : ''}
             <div class="space-y-1.5">${s.items.map((it, i) => `
-              <button type="button" onclick="wordSearch.picked=${i}; renderCurrentView();" class="block w-full text-left rounded-xl p-3 ${i === s.picked && s.items.length > 1 ? 'bg-forestLight' : ''}">
-                <span class="font-serif text-lg font-bold text-ink">${escapeHtml(it.word)}</span>
+              <button type="button" onclick="toggleWordPick(${i})" aria-pressed="${s.picked.includes(i)}" class="block w-full text-left rounded-xl p-3 ${s.items.length > 1 ? (s.picked.includes(i) ? 'bg-forestLight' : 'bg-bg') : ''}">
+                ${s.items.length > 1 ? `<span class="float-right text-sm font-bold ${s.picked.includes(i) ? 'text-forest' : 'text-muted opacity-40'}">${s.picked.includes(i) ? '✓' : '○'}</span>` : ''}
+                <span class="font-serif text-lg font-bold text-ink">${escapeHtml(it.word)}</span>${it.hanja ? `<span class="font-serif text-sm text-muted ml-1">(${escapeHtml(it.hanja)})</span>` : ''}
                 <span class="text-[11px] text-muted ml-1">${escapeHtml(it.pos)}</span>
                 <span class="block text-[13px] text-ink leading-relaxed mt-1">${escapeHtml(it.meaning)}</span>
               </button>`).join('')}</div>
@@ -2406,7 +2410,7 @@
                 ${books.map(b => `<option value="${b.id}" ${s.bookId === b.id ? 'selected' : ''}>📖 ${escapeHtml(baseTitle(b.title) || b.title)}</option>`).join('')}
                 <option value="" ${s.bookId ? '' : 'selected'}>책 선택 안 함</option>
               </select>
-              <button type="button" onclick="addWord()" class="shrink-0 bg-forest text-white rounded-xl text-xs font-bold px-4">단어장에 담기</button>
+              <button type="button" onclick="addWord()" class="shrink-0 bg-forest text-white rounded-xl text-xs font-bold px-4">${s.picked.length > 1 ? `${s.picked.length}개 담기` : '단어장에 담기'}</button>
             </div>
           </div>` : ''}
           <div class="flex items-center justify-between px-1 pt-2">
@@ -2416,7 +2420,7 @@
           ${words.length ? words.map(w => `
             <div class="bg-surface rounded-[18px] shadow-card px-4 py-3">
               <div class="flex items-center justify-between gap-2">
-                <p class="font-serif text-[15px] font-bold text-ink">${escapeHtml(w.word)}</p>
+                <p class="font-serif text-[15px] font-bold text-ink">${escapeHtml(w.word)}${w.hanja ? `<span class="text-xs font-normal text-muted ml-1">(${escapeHtml(w.hanja)})</span>` : ''}</p>
                 <span class="shrink-0 text-[10px] text-muted">${escapeHtml(String(w.date || '').slice(5).replace('-', '.'))}
                   <button type="button" onclick="deleteWord('${w.id}')" class="text-[11px] pl-2" aria-label="단어 삭제">✕</button></span>
               </div>
@@ -2430,14 +2434,14 @@
       const q = (document.getElementById('word-input')?.value || '').trim();
       if (!q || wordSearch.busy) return;
       document.activeElement?.blur();
-      Object.assign(wordSearch, { q, busy: true, message: '', items: [], picked: 0 });
+      Object.assign(wordSearch, { q, busy: true, message: '', items: [], picked: [] });
       renderCurrentView();
       try {
         const res = await fetch(`${WORKER_URL}/dict?q=${encodeURIComponent(q)}`);
         const data = await res.json();
         if (!res.ok || !Array.isArray(data.items)) wordSearch.message = data.error ? `사전을 불러오지 못했어요. (${data.error})` : '워커를 새 코드로 다시 배포해 주세요.';
         else if (!data.items.length) wordSearch.message = `'${q}'은(는) 표준국어대사전에서 찾지 못했어요. 기본형(예: 먹었다 → 먹다)으로 찾아보세요.`;
-        else wordSearch.items = data.items;
+        else { wordSearch.items = data.items; wordSearch.picked = data.items.length === 1 ? [0] : []; }
       } catch (err) {
         console.error(err);
         wordSearch.message = '사전에 연결하지 못했어요.';
@@ -2446,16 +2450,26 @@
       if (activeTab === 'words') renderCurrentView();
     }
 
-    function addWord() {
-      const item = wordSearch.items[wordSearch.picked];
-      if (!item) return;
-      if ((state.words || []).some(w => w.word === item.word && w.meaning === item.meaning)) { showToast('이미 담은 단어예요.'); return; }
-      const book = state.books.find(b => b.id === wordSearch.bookId);
-      state.words = [{ id: 'w' + Date.now(), word: item.word, pos: item.pos, meaning: item.meaning, bookId: book?.id || '', bookTitle: book ? (baseTitle(book.title) || book.title) : '', date: daysAgoISO(0) }, ...(state.words || [])];
-      saveState();
-      Object.assign(wordSearch, { q: '', items: [], message: '', picked: 0 });
+    function toggleWordPick(i) {
+      if (wordSearch.items.length < 2) return;
+      const p = wordSearch.picked;
+      wordSearch.picked = p.includes(i) ? p.filter(x => x !== i) : [...p, i];
       renderCurrentView();
-      showToast('단어장에 담았습니다.');
+      document.querySelector('#main-view > div')?.classList.remove('fade-up'); // 누를 때마다 깜빡이지 않게
+    }
+
+    function addWord() {
+      const chosen = wordSearch.picked.slice().sort((a, b) => a - b).map(i => wordSearch.items[i]).filter(Boolean);
+      if (!chosen.length) { showToast('담을 뜻을 선택해주세요.'); return; }
+      const fresh = chosen.filter(it => !(state.words || []).some(w => w.word === it.word && w.meaning === it.meaning));
+      if (!fresh.length) { showToast('이미 담은 단어예요.'); return; }
+      const book = state.books.find(b => b.id === wordSearch.bookId);
+      const now = Date.now();
+      state.words = [...fresh.map((it, i) => ({ id: 'w' + now + '-' + i, word: it.word, hanja: it.hanja || '', pos: it.pos, meaning: it.meaning, bookId: book?.id || '', bookTitle: book ? (baseTitle(book.title) || book.title) : '', date: daysAgoISO(0) })), ...(state.words || [])];
+      saveState();
+      Object.assign(wordSearch, { q: '', items: [], message: '', picked: [] });
+      renderCurrentView();
+      showToast(fresh.length > 1 ? `${fresh.length}개를 단어장에 담았습니다.` : '단어장에 담았습니다.');
     }
 
     function deleteWord(id) {
