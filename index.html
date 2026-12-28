@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>부욱</title>
-  <link rel="apple-touch-icon" href="icon.png?v=2">
-  <link rel="icon" type="image/png" href="icon.png?v=2">
+  <link rel="apple-touch-icon" href="icon.png?v=3">
+  <link rel="icon" type="image/png" href="icon.png?v=3">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -2458,6 +2458,25 @@
     // ── 통계: 앱에 저장된 기록만 사용 ──
     const TIERS = [[0, '아이언', '🥚'], [3, '브론즈', '🥉'], [8, '실버', '🥈'], [15, '골드', '🥇'], [25, '플래티넘', '💠'], [40, '다이아', '💎'], [70, '마스터', '🔮'], [100, '챌린저', '👑']];
 
+    // 예스24의 세부 분류를 큰 갈래로 묶음 (위에서부터 먼저 맞는 것)
+    const GENRE_GROUPS = [
+      ['에세이', /에세이|산문/],
+      ['경제·경영', /경제|경영|투자|재테크|마케팅/],
+      ['자기계발', /자기계발|성공|처세|삶의\s?자세|경력/],
+      ['소설·시', /소설|희곡|문학|시\//],
+      ['인문·철학', /인문|철학|심리/],
+      ['역사', /역사/],
+      ['사회·정치', /사회|정치/],
+      ['과학', /과학|공학|수학/],
+      ['예술', /예술|미술|음악/]
+    ];
+    function broadGenre(genre) {
+      const text = String(genre || '').trim();
+      if (!text) return '미분류';
+      const hit = GENRE_GROUPS.find(([, rule]) => rule.test(text));
+      return hit ? hit[0] : text.split('-').pop().trim() || '미분류';
+    }
+
     function getReadingStats(period) {
       const today = daysAgoISO(0);
       const prefix = period === 'month' ? today.slice(0, 7) : (period === 'year' ? today.slice(0, 4) : '');
@@ -2491,7 +2510,7 @@
       return {
         done, inPeriod, pages, streak, months,
         genres: Object.entries(inPeriod.reduce((m, b) => {
-          const g = String(b.genre || '').split('-').pop().trim() || '미분류';
+          const g = broadGenre(b.genre);
           m[g] = (m[g] || 0) + 1;
           return m;
         }, {})).sort((a, b) => (a[0] === '미분류') - (b[0] === '미분류') || b[1] - a[1]),
